@@ -969,6 +969,17 @@ private val servers = listOf(
         )
     ),
     MediaServer(
+        id = "circlehd",
+        name = "Circle HD",
+        shortLogo = "HD",
+        logoColor = Color(0xFF00897B),
+        categories = listOf(
+            Category("Latest", "http://hd.circleftp.net/"),
+            Category("Action", "http://hd.circleftp.net/genre/action.html"),
+            Category("🌐 ওয়েবসাইট", "http://hd.circleftp.net/#web")
+        )
+    ),
+    MediaServer(
         id = "bdiptv",
         name = "BD IPTV (Live TV)",
         shortLogo = "TV",
@@ -1590,6 +1601,116 @@ private object CtgHallApi {
 }
 
 /* ============================================================================
+   GENERIC HTML SITE — hd.circleftp.net-এর মতো সাধারণ .html সাইট
+   তালিকা পেজ: ছবিসহ <a> লিংকগুলো = মুভি; "Next" লিংক = পরের পেজ
+   মুভি পেজ: <video>/<source>/<a>/JS-এর ভেতরের .mkv/.mp4/.m3u8 লিংক = ভিডিও
+   ============================================================================ */
+private object GenericHtmlSite {
+    private val hosts = setOf("hd.circleftp.net")
+    private val posterHints = ConcurrentHashMap<String, String>()
+    fun posterHint(url: String): String? = posterHints[url]
+
+    private val videoUrlRegex = Regex(
+        "(https?:)?//[^\\s\"'<>]+?\\.(?:mkv|mp4|m4v|avi|webm|mov|m3u8)(?![A-Za-z0-9])(?:\\?[^\\s\"'<>]*)?",
+        RegexOption.IGNORE_CASE
+    )
+
+    fun handles(url: String): Boolean = try {
+        URL(url).host.lowercase() in hosts && !url.endsWith("#web")
+    } catch (_: Exception) {
+        false
+    }
+
+    fun scan(url: String, timeoutMs: Int): Result<List<MediaEntry>> = try {
+        Result.success(parse(url, timeoutMs))
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+    private fun imgSrc(el: org.jsoup.nodes.Element?): String? {
+        if (el == null) return null
+        listOf("data-src", "data-original", "data-lazy-src", "src").forEach { a ->
+            val v = el.absUrl(a)
+            if (v.isNotBlank() && !v.startsWith("data:")) return v
+        }
+        return null
+    }
+
+    private fun parse(url: String, timeoutMs: Int): List<MediaEntry> {
+        val doc = Jsoup.connect(url).userAgent("Mozilla/5.0").timeout(timeoutMs).ignoreContentType(true).get()
+        val host = URL(url).host
+        val self = url.substringBefore("#").trimEnd('/')
+        val out = mutableListOf<MediaEntry>()
+
+        // ১) ভিডিও লিংক (মুভি পেজ)
+        val videos = LinkedHashSet<String>()
+        doc.select("video[src], source[src], a[href], iframe[src], [data-src], [data-url], [data-file]").forEach { el ->
+            listOf("src", "href", "data-src", "data-url", "data-file").forEach { a ->
+                val v = el.absUrl(a)
+                if (v.startsWith("http") && videoUrlRegex.matches(v)) videos += v
+            }
+        }
+        videoUrlRegex.findAll(doc.outerHtml().replace("\\/", "/").replace("&amp;", "&")).forEach { m ->
+            videos += if (m.value.startsWith("//")) "http:${m.value}" else m.value
+        }
+
+        // ২) ছবিসহ লিংক = মুভি/শো কার্ড
+        val seen = HashSet<String>()
+        var order = 100_000
+        doc.select("a[href]").forEach { a ->
+            val href = a.absUrl("href").substringBefore("#")
+            if (href.isBlank() || href.trimEnd('/') == self) return@forEach
+            val u = try { URL(href) } catch (_: Exception) { return@forEach }
+            if (!u.host.equals(host, true)) return@forEach
+            if (videoUrlRegex.matches(href)) return@forEach
+            val img = a.selectFirst("img") ?: a.parent()?.selectFirst("img")?.takeIf { a.parent()?.select("a[href]")?.size == 1 }
+                ?: return@forEach
+            if (!seen.add(href)) return@forEach
+            val title = a.attr("title").ifBlank { img.attr("alt") }.ifBlank { a.text() }
+                .ifBlank { a.parent()?.selectFirst("h1,h2,h3,h4,.title")?.text().orEmpty() }
+                .ifBlank { URLDecoder.decode(u.path.substringAfterLast("/").substringBeforeLast("."), "UTF-8") }
+                .trim()
+            imgSrc(img)?.let { posterHints[href] = it }
+            out += MediaEntry(name = title, url = href, isFolder = true, isVideo = false, isImage = false, sourceOrder = order--)
+        }
+
+        // ৩) পরের পেজ
+        val next = doc.selectFirst("a[rel=next]")?.absUrl("href")
+            ?: doc.select("a[href]").firstOrNull {
+                val t = it.text().trim().lowercase()
+                t == "next" || t.startsWith("next ") || t == "»" || t == "›" || t.contains("পরবর্তী")
+            }?.absUrl("href")
+        if (!next.isNullOrBlank() && next.substringBefore("#").trimEnd('/') != self) {
+            out += MediaEntry(name = "» আরও দেখুন", url = next, isFolder = true, isVideo = false, isImage = false, sourceOrder = 0)
+        }
+
+        // পোস্টার + ভিডিও
+        if (videos.isNotEmpty()) {
+            val poster = posterHints[url]
+                ?: doc.selectFirst("meta[property=og:image]")?.absUrl("content")?.takeIf { it.isNotBlank() }
+                ?: imgSrc(doc.selectFirst("img"))
+            val list = mutableListOf<MediaEntry>()
+            if (!poster.isNullOrBlank()) list += MediaEntry(name = "poster", url = poster, isFolder = false, isVideo = false, isImage = true)
+            val title = doc.selectFirst("h1")?.text()?.trim().orEmpty()
+            videos.map { it.replace(" ", "%20") }.distinct().forEachIndexed { i, link ->
+                val fileName = try { URLDecoder.decode(URL(link).path.substringAfterLast("/"), "UTF-8") } catch (_: Exception) { "" }
+                list += MediaEntry(
+                    name = fileName.ifBlank { title.ifBlank { "Video ${i + 1}" } },
+                    url = link,
+                    isFolder = false,
+                    isVideo = true,
+                    isImage = false,
+                    sourceOrder = i
+                )
+            }
+            // ভিডিও পেজে অন্য মুভির "related" কার্ড থাকলে সেগুলো পরে দেখাবে
+            return list + out
+        }
+        return out
+    }
+}
+
+/* ============================================================================
    NATURAL BD — www.naturalbd.com (Next.js) JSON API
    /movies?language=..&genre=..  ->  /api/v1/catalog/browse  ->  /movie/{tmdb} বা /series/{tmdb}
    সিরিজ: /api/catalog/tv/{id} -> /api/catalog/tv/{id}/season/{n}
@@ -1881,6 +2002,7 @@ private suspend fun scanFolder(url: String, timeoutMs: Int = 14000): Result<List
     if (KhulnaplexSite.handles(url)) return withContext(Dispatchers.IO) { KhulnaplexSite.scan(url, timeoutMs) }
     if (NaturalBdApi.handles(url)) return withContext(Dispatchers.IO) { NaturalBdApi.scan(url, timeoutMs) }
     if (CtgHallApi.handles(url)) return withContext(Dispatchers.IO) { CtgHallApi.scan(url, timeoutMs) }
+    if (GenericHtmlSite.handles(url)) return withContext(Dispatchers.IO) { GenericHtmlSite.scan(url, timeoutMs) }
     if (!url.contains(MULTI_URL_SEPARATOR)) return scanSingleFolder(url, timeoutMs)
     // একাধিক লিংক: সবগুলো একসাথে (parallel) লোড করে merge; একই নামের আইটেম একবারই আসবে
     val parts = url.split(MULTI_URL_SEPARATOR).map { it.trim() }.filter { it.isNotBlank() }
@@ -1974,16 +2096,16 @@ private fun latestFreshnessScore(entry: MediaEntry, nestedMaxModified: Long = 0L
 private val webOnlyHosts = setOf("tv.bdiptv.net")
 
 private fun isWebOnlySite(url: String): Boolean = try {
-    URL(url).host.lowercase() in webOnlyHosts
+    url.endsWith("#web") || URL(url).host.lowercase() in webOnlyHosts
 } catch (_: Exception) {
     false
 }
 
 private fun isApiCategory(url: String): Boolean =
-    CircleNewApi.handles(url) || KhulnaplexSite.handles(url) || NaturalBdApi.handles(url) || CtgHallApi.handles(url)
+    CircleNewApi.handles(url) || KhulnaplexSite.handles(url) || NaturalBdApi.handles(url) || CtgHallApi.handles(url) || GenericHtmlSite.handles(url)
 
 private fun apiPosterHint(url: String): String? =
-    NaturalBdApi.posterHint(url) ?: KhulnaplexSite.posterHint(url) ?: CircleNewApi.posterHint(url) ?: CtgHallApi.posterHint(url)
+    NaturalBdApi.posterHint(url) ?: KhulnaplexSite.posterHint(url) ?: CircleNewApi.posterHint(url) ?: CtgHallApi.posterHint(url) ?: GenericHtmlSite.posterHint(url)
 
 private suspend fun scanCategoryRecommendations(category: Category): List<Recommendation> = withContext(Dispatchers.IO) {
     if (isWebOnlySite(category.url)) return@withContext emptyList()

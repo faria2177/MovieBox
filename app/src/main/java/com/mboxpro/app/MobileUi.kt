@@ -250,9 +250,6 @@ fun MobileProApp() {
     var overlay by remember { mutableStateOf<String?>(null) } // SETTINGS / DOWNLOADS
     var serverPicker by remember { mutableStateOf(false) }
 
-    LaunchedEffect(pendingPlay) {
-        pendingPlay?.let { play(listOf(it), 0, null); pendingPlay = null }
-    }
     LaunchedEffect(currentProfile) { NewEpisodes.check(context, favorites) }
     LaunchedEffect(favorites) { saveRecList(context, profileKey("saved_items"), favorites) }
     LaunchedEffect(recent) { saveRecList(context, profileKey("recent_items"), recent) }
@@ -283,6 +280,10 @@ fun MobileProApp() {
         recent = (listOf(Recommendation(item.title, item.url, poster, "Continue Watching")) + recent).distinctBy { it.url }.take(20)
         playQueue = queue
         playIndex = index
+    }
+
+    LaunchedEffect(pendingPlay) {
+        pendingPlay?.let { play(listOf(it), 0, null); pendingPlay = null }
     }
 
     fun toggleFav(r: Recommendation) {

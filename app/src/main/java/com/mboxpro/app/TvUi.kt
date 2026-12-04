@@ -194,9 +194,6 @@ fun TvMBoxApp() {
         delay(300)
         try { homeFocus.requestFocus() } catch (_: Exception) { }
     }
-    LaunchedEffect(pendingPlay) {
-        pendingPlay?.let { play(listOf(it), 0, null); pendingPlay = null }
-    }
     LaunchedEffect(currentProfile) { NewEpisodes.check(context, favorites) }
 
     fun openFolder(title: String, url: String, poster: String? = null, fresh: Boolean = false) {
@@ -212,6 +209,10 @@ fun TvMBoxApp() {
         recent = (listOf(Recommendation(item.title, item.url, poster, "Continue Watching")) + recent).distinctBy { it.url }.take(20)
         playQueue = queue
         playIndex = index
+    }
+
+    LaunchedEffect(pendingPlay) {
+        pendingPlay?.let { play(listOf(it), 0, null); pendingPlay = null }
     }
 
     fun switchServer(server: MediaServer) {

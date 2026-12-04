@@ -2390,8 +2390,9 @@ class MainActivity : ComponentActivity() {
                 }
                 val ctx = LocalContext.current
                 val config = androidx.compose.ui.platform.LocalConfiguration.current
-                // Android TV বা বড় স্ক্রিনে সাইডবার UI, ফোনে আগের UI
-                val tvUi = remember(config.screenWidthDp) { isTvDevice(ctx) || config.screenWidthDp >= 900 }
+                // Android TV বা ট্যাবলেটে সাইডবার UI, ফোনে আগের UI।
+                // একবারই ঠিক হয় — স্ক্রিন ঘোরালে (প্লেয়ার landscape করলে) আর বদলায় না।
+                val tvUi = remember { isTvDevice(ctx) || config.smallestScreenWidthDp >= 720 }
                 if (tvUi) TvMBoxApp() else MBoxProApp()
             }
         }

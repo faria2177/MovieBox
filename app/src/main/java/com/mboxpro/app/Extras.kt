@@ -113,7 +113,7 @@ private fun appPrefs(c: Context) = c.getSharedPreferences("mboxpro_settings", Co
 /* ============================================================================
    ১. প্রোফাইল (আলাদা My List / ইতিহাস) + বাচ্চাদের মোড
    ============================================================================ */
-internal data class Profile(val name: String, val kids: Boolean)
+internal data class Profile(val name: String, val kids: Boolean, val pin: String = "")
 
 internal var currentProfile by mutableStateOf("Main")
 internal var kidsMode by mutableStateOf(false)
@@ -135,7 +135,7 @@ internal object ProfileStore {
                 val arr = JSONArray(raw)
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
-                    profiles += Profile(o.getString("name"), o.optBoolean("kids"))
+                    profiles += Profile(o.getString("name"), o.optBoolean("kids"), o.optString("pin"))
                 }
             } catch (_: Exception) {
                 profiles += Profile("Main", false)
@@ -147,7 +147,7 @@ internal object ProfileStore {
 
     private fun save(c: Context) {
         val arr = JSONArray()
-        profiles.forEach { arr.put(JSONObject().put("name", it.name).put("kids", it.kids)) }
+        profiles.forEach { arr.put(JSONObject().put("name", it.name).put("kids", it.kids).put("pin", it.pin)) }
         appPrefs(c).edit().putString("profiles", arr.toString()).apply()
     }
 
@@ -157,6 +157,23 @@ internal object ProfileStore {
         kidsMode = p.kids
         appPrefs(c).edit().putString("current_profile", p.name).apply()
     }
+
+    /** PIN থাকলে আগে PIN চাইবে */
+    var pinPrompt by mutableStateOf<String?>(null)
+
+    fun requestSelect(c: Context, name: String) {
+        val p = profiles.firstOrNull { it.name == name } ?: return
+        if (p.pin.isBlank() || p.name == currentProfile) select(c, name) else pinPrompt = name
+    }
+
+    fun setPin(c: Context, name: String, pin: String) {
+        val i = profiles.indexOfFirst { it.name == name }
+        if (i < 0) return
+        profiles[i] = profiles[i].copy(pin = pin.trim())
+        save(c)
+    }
+
+    fun checkPin(name: String, pin: String) = profiles.firstOrNull { it.name == name }?.pin == pin.trim()
 
     fun add(c: Context, name: String, kids: Boolean): Boolean {
         val clean = name.trim()
@@ -946,18 +963,37 @@ internal fun ProSettingsScreen(onBack: () -> Unit, onOpenDownloads: () -> Unit, 
     var subBg by remember { mutableStateOf(prefs.getBoolean("sub_bg", true)) }
     var updateMsg by remember { mutableStateOf("") }
     val crash = remember { CrashReporter.pending(context) }
+    var pinField by remember(currentProfile) { mutableStateOf(ProfileStore.profiles.firstOrNull { it.name == currentProfile }?.pin.orEmpty()) }
+    var wifiOnly by remember { mutableStateOf(wifiOnlyDownloads(context)) }
+    var cacheSize by remember { mutableStateOf(-1L) }
+    LaunchedEffect(Unit) { cacheSize = withContext(Dispatchers.IO) { cacheBytes(context) } }
+    val importer = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val text = try { context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } } catch (_: Exception) { null }
+            val ok = text != null && importBackup(context, text)
+            Toast.makeText(context, if (ok) "ব্যাকআপ ফেরত আনা হয়েছে — অ্যাপ আবার খুলুন" else "ফাইলটা পড়া যায়নি", Toast.LENGTH_LONG).show()
+            if (ok) { ProfileStore.load(context); CustomServerStore.load(context) }
+        }
+    }
 
     ProPage("Settings", onBack) {
         item { SettingHeader("প্রোফাইল") }
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(ProfileStore.profiles.toList()) { p ->
-                    TvChip((if (p.kids) "🧒 " else "👤 ") + p.name, selected = p.name == currentProfile) { ProfileStore.select(context, p.name) }
+                    TvChip((if (p.kids) "🧒 " else "👤 ") + p.name + if (p.pin.isNotBlank()) " 🔒" else "", selected = p.name == currentProfile) { ProfileStore.requestSelect(context, p.name) }
                 }
             }
         }
         item {
             Text("বর্তমান: $currentProfile${if (kidsMode) " (শুধু Animation/Cartoon দেখাবে)" else ""}", color = TvMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+        }
+        item { ProField(pinField, { pinField = it.filter { ch -> ch.isDigit() }.take(6) }, "“$currentProfile” প্রোফাইলের PIN (৪–৬ সংখ্যা, খালি রাখলে PIN নেই)") }
+        item {
+            TvChip("PIN সেভ করুন") {
+                ProfileStore.setPin(context, currentProfile, pinField)
+                Toast.makeText(context, if (pinField.isBlank()) "PIN সরানো হয়েছে" else "PIN সেট হয়েছে", Toast.LENGTH_SHORT).show()
+            }
         }
         item { ProField(newProfile, { newProfile = it }, "নতুন প্রোফাইলের নাম") }
         item { SettingSwitch("বাচ্চাদের প্রোফাইল", "শুধু Animation / Cartoon ক্যাটাগরি দেখাবে", newProfileKids) { newProfileKids = it } }
@@ -1040,8 +1076,49 @@ internal fun ProSettingsScreen(onBack: () -> Unit, onOpenDownloads: () -> Unit, 
                 downloadOnlyMp4Mkv = it; prefs.edit().putBoolean("download_only_mp4_mkv", it).apply()
             }
         }
+        item {
+            SettingSwitch("শুধু Wi-Fi-তে ডাউনলোড", "মোবাইল ডাটায় ডাউনলোড শুরু হবে না", wifiOnly) {
+                wifiOnly = it; prefs.edit().putBoolean("wifi_only_downloads", it).apply()
+            }
+        }
         item { SettingButton("ডাউনলোড তালিকা", "চলমান ও অপেক্ষমাণ ডাউনলোড", onOpenDownloads) }
         item { SettingButton("ডাউনলোড করা ভিডিও (অফলাইন)", "ইন্টারনেট ছাড়াই দেখুন", onOpenDownloaded) }
+
+        item { SettingHeader("জায়গা ও ব্যাকআপ") }
+        item {
+            SettingButton("ক্যাশ মুছুন", if (cacheSize >= 0) "পোস্টার ও অস্থায়ী ফাইল: ${formatBytes(cacheSize)}" else "হিসাব হচ্ছে…") {
+                scope.launch {
+                    withContext(Dispatchers.IO) { clearCaches(context) }
+                    cacheSize = withContext(Dispatchers.IO) { cacheBytes(context) }
+                    Toast.makeText(context, "ক্যাশ মুছে ফেলা হয়েছে", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        item {
+            SettingButton("My List, ইতিহাস ও সার্ভারের ব্যাকআপ", "ফাইল হিসেবে সেভ/শেয়ার করুন (অন্য ফোন বা TV-তে নিতে)") {
+                try {
+                    val dir = File(context.cacheDir, "backup").apply { mkdirs() }
+                    val f = File(dir, "mboxpro-backup.json").apply { writeText(exportBackup(context)) }
+                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", f)
+                    context.startActivity(
+                        Intent.createChooser(
+                            Intent(Intent.ACTION_SEND).setType("application/json").putExtra(Intent.EXTRA_STREAM, uri)
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                            "ব্যাকআপ সেভ করুন"
+                        )
+                    )
+                } catch (e: Exception) {
+                    Toast.makeText(context, "ব্যাকআপ তৈরি করা যায়নি: ${e.message}", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        item { SettingButton("ব্যাকআপ থেকে ফেরত আনুন", "আগে সেভ করা mboxpro-backup.json বেছে নিন") { importer.launch(arrayOf("application/json", "text/*", "*/*")) } }
+
+        item { SettingHeader("ফোন ↔ TV") }
+        item {
+            if (isTvDevice(context)) TvPhoneRemoteCard()
+            else Text("ভিডিও চালানোর সময় প্লেয়ারের ⋮ মেনু → “TV-তে পাঠান” চাপুন। TV-তে MBox Pro খোলা থাকতে হবে, একই Wi-Fi-তে।", color = TvMuted, fontSize = 13.sp)
+        }
 
         item { SettingHeader("অ্যাপ") }
         item {
@@ -1061,5 +1138,32 @@ internal fun ProSettingsScreen(onBack: () -> Unit, onOpenDownloads: () -> Unit, 
             item { SettingButton("শেষ crash রিপোর্ট শেয়ার", crash.lines().getOrNull(1).orEmpty()) { CrashReporter.share(context, crash) } }
         }
         item { Spacer(Modifier.height(20.dp)) }
+    }
+}
+
+
+/** প্রোফাইল বদলের সময় PIN চাওয়ার ডায়ালগ */
+@Composable
+internal fun PinPromptHost() {
+    val context = LocalContext.current
+    val target = ProfileStore.pinPrompt ?: return
+    var pin by remember(target) { mutableStateOf("") }
+    var wrong by remember(target) { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.7f)).clickable { ProfileStore.pinPrompt = null }, contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.fillMaxWidth(0.85f).clip(RoundedCornerShape(20.dp)).background(TvPanel).clickable(enabled = false) {}.padding(22.dp)
+        ) {
+            Text("🔒 “$target” প্রোফাইলের PIN", color = TvText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(12.dp))
+            ProField(pin, { pin = it.filter { ch -> ch.isDigit() }.take(6); wrong = false }, "PIN লিখুন")
+            if (wrong) Text("ভুল PIN", color = Color(0xFFFF8A9A), fontSize = 13.sp)
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TvChip("খুলুন", selected = true) {
+                    if (ProfileStore.checkPin(target, pin)) { ProfileStore.select(context, target); ProfileStore.pinPrompt = null } else wrong = true
+                }
+                TvChip("বাতিল") { ProfileStore.pinPrompt = null }
+            }
+        }
     }
 }

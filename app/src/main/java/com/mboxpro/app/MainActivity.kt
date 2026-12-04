@@ -499,6 +499,12 @@ internal object DownloadQueueManager {
         }
 
         val target = tasks[targetIdx]
+        if (target.status != DownloadStatus.COMPLETED && wifiOnlyDownloads(context) && !isOnWifiOrEthernet(context)) {
+            tasks[targetIdx] = target.copy(status = DownloadStatus.PAUSED, errorMessage = "Wi-Fi-এর অপেক্ষায় (Settings → শুধু Wi-Fi)")
+            persist(context)
+            Toast.makeText(context, "শুধু Wi-Fi-তে ডাউনলোড চালু আছে — Wi-Fi সংযোগ দিন", Toast.LENGTH_SHORT).show()
+            return
+        }
         if (target.status != DownloadStatus.COMPLETED) {
             tasks[targetIdx] = target.copy(status = DownloadStatus.QUEUED, errorMessage = "")
             persist(context)
@@ -2428,6 +2434,8 @@ class MainActivity : ComponentActivity() {
         ProfileStore.load(this)
         CustomServerStore.load(this)
         if (selectedServerId !in servers.map { it.id }) selectedServerId = builtInServers.first().id
+        handlePlayIntent(intent)
+        if (isTvDevice(this)) LanCast.startReceiver("${Build.MANUFACTURER} ${Build.MODEL}".trim())
         if (needsNotificationPermission(this)) {
             try { requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 77) } catch (_: Exception) { }
         }
@@ -2452,9 +2460,16 @@ class MainActivity : ComponentActivity() {
                 Box(Modifier.fillMaxSize()) {
                     if (tvUi) TvMBoxApp() else MobileProApp()
                     AppStartupPrompts()
+                    PinPromptHost()
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handlePlayIntent(intent)
     }
 
     override fun onUserLeaveHint() {

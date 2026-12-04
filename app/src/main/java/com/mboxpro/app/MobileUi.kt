@@ -50,6 +50,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
@@ -249,6 +250,10 @@ fun MobileProApp() {
     var overlay by remember { mutableStateOf<String?>(null) } // SETTINGS / DOWNLOADS
     var serverPicker by remember { mutableStateOf(false) }
 
+    LaunchedEffect(pendingPlay) {
+        pendingPlay?.let { play(listOf(it), 0, null); pendingPlay = null }
+    }
+    LaunchedEffect(currentProfile) { NewEpisodes.check(context, favorites) }
     LaunchedEffect(favorites) { saveRecList(context, profileKey("saved_items"), favorites) }
     LaunchedEffect(recent) { saveRecList(context, profileKey("recent_items"), recent) }
 
@@ -489,6 +494,16 @@ private fun MobileHome(
                     }
                 }
             }
+            if (NewEpisodes.items.isNotEmpty()) {
+                item { MRowTitle("🆕 নতুন এপিসোড এসেছে") }
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
+                        items(NewEpisodes.items.toList()) { r ->
+                            TvPosterCard(r.title, r.url, r.poster, r.subtitle, Modifier.width(118.dp)) { NewEpisodes.dismiss(r.url); onOpen(r) }
+                        }
+                    }
+                }
+            }
             if (recommendations.size > 6) {
                 item { MRowTitle("Latest Updates") }
                 item {
@@ -607,6 +622,7 @@ private fun MobileSearch(onOpen: (SearchHit) -> Unit, onPlay: (SearchHit) -> Uni
     var loading by remember { mutableStateOf(false) }
     var filter by remember { mutableStateOf("All") }
     var allServers by remember { mutableStateOf(false) }
+    val voice = rememberVoiceSearch { said -> query = said; submitted = said }
 
     LaunchedEffect(query) {
         if (query.trim().length >= 2) {
@@ -665,6 +681,8 @@ private fun MobileSearch(onOpen: (SearchHit) -> Unit, onPlay: (SearchHit) -> Uni
                     )
                     if (query.isNotEmpty()) {
                         Icon(Icons.Filled.Close, null, tint = TvMuted, modifier = Modifier.size(20.dp).clickable { query = ""; submitted = ""; results = emptyList() })
+                    } else {
+                        Icon(Icons.Filled.Mic, "Voice", tint = TvAccent, modifier = Modifier.size(22.dp).clickable { voice() })
                     }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -815,7 +833,7 @@ private fun MobileMore(onDownloaded: () -> Unit, onSettings: () -> Unit, onDownl
         Spacer(Modifier.height(8.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(ProfileStore.profiles.toList()) { p ->
-                TvChip((if (p.kids) "🧒 " else "👤 ") + p.name, selected = p.name == currentProfile) { ProfileStore.select(context, p.name) }
+                TvChip((if (p.kids) "🧒 " else "👤 ") + p.name + if (p.pin.isNotBlank()) " 🔒" else "", selected = p.name == currentProfile) { ProfileStore.requestSelect(context, p.name) }
             }
         }
         Spacer(Modifier.height(16.dp))
@@ -891,8 +909,11 @@ private fun MobileDetailScreen(
         }
     }
 
-    val videos = entries.filter { it.isVideo }
-    val folders = entries.filter { it.isFolder }.sortedWith(compareByDescending<MediaEntry> { !it.name.startsWith("»") }.thenByDescending { it.sourceOrder })
+    var sortMode by remember(location.url) { mutableStateOf("নতুন") }
+    var hideWatched by remember(location.url) { mutableStateOf(false) }
+    val wv = WatchedStore.version
+    val videos = entries.filter { it.isVideo }.filter { !hideWatched || !WatchedStore.isWatched(context, it.url) }
+    val folders = sortEntries(entries.filter { it.isFolder }, sortMode)
     val poster = location.poster ?: entries.firstOrNull { it.isImage }?.url
     val queue = videos.map { PlayItem(it.name, it.url) }
     val isSeries = videos.size > 1 || looksLikeSeries(location.title)
@@ -985,11 +1006,20 @@ private fun MobileDetailScreen(
                                 .padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(Modifier.size(38.dp).clip(CircleShape).background(TvAccent.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-                                Text("${i + 1}", color = TvAccent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            val done = WatchedStore.isWatched(context, v.url) && wv >= 0
+                            Box(Modifier.size(38.dp).clip(CircleShape).background(if (done) TvAccent else TvAccent.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                                Text(if (done) "✓" else "${i + 1}", color = if (done) Color.White else TvAccent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                             }
                             Spacer(Modifier.width(12.dp))
-                            Text(v.name, color = TvText, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            Column(Modifier.weight(1f)) {
+                                Text(v.name, color = TvText, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    QualityBadges(v.name)
+                                    Spacer(Modifier.width(6.dp))
+                                    FileSizeText(v.url)
+                                }
+                                ResumeProgressBar(v.url, Modifier.padding(top = 4.dp))
+                            }
                             if (downloadsEnabled) {
                                 Icon(
                                     Icons.Filled.Download, "Download", tint = TvMuted,
@@ -1005,8 +1035,14 @@ private fun MobileDetailScreen(
                 }
             }
 
+            if (videos.isNotEmpty() || folders.size in 1..3) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    AlsoOnServers(location.title, location.url) { hit -> onOpenFolder(MediaEntry(name = hit.title, url = hit.url, isFolder = true, isVideo = false, isImage = false)) }
+                }
+            }
             if (folders.isNotEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) { MRowTitle(if (videos.isEmpty()) "সব (${folders.count { !it.name.startsWith("»") }})" else "আরও") }
+                if (folders.size > 3) item(span = { GridItemSpan(maxLineSpan) }) { SortChips(sortMode, hideWatched, { sortMode = it }, { hideWatched = it }) }
                 items(folders, key = { "f" + it.url }) { f ->
                     Box(Modifier.padding(horizontal = 4.dp)) {
                         TvPosterCard(f.name, f.url, null, if (looksLikeSeries(location.title, f.name)) "SERIES" else "MOVIE") { onOpenFolder(f) }

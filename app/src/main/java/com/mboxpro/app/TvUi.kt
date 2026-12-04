@@ -194,6 +194,10 @@ fun TvMBoxApp() {
         delay(300)
         try { homeFocus.requestFocus() } catch (_: Exception) { }
     }
+    LaunchedEffect(pendingPlay) {
+        pendingPlay?.let { play(listOf(it), 0, null); pendingPlay = null }
+    }
+    LaunchedEffect(currentProfile) { NewEpisodes.check(context, favorites) }
 
     fun openFolder(title: String, url: String, poster: String? = null, fresh: Boolean = false) {
         if (isWebOnlySite(url)) { webPageUrl = url; return }
@@ -478,6 +482,7 @@ internal fun TvPosterCard(
                 Text("আরও\nদেখুন  ›", color = TvAccent, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             } else if (img != null) {
                 NetworkPoster(img!!, Modifier.fillMaxSize())
+                QualityBadges(title, Modifier.align(Alignment.TopStart).padding(6.dp))
             } else {
                 Text(displayTitle(title), color = TvMuted, fontSize = 13.sp, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(10.dp))
             }
@@ -589,6 +594,16 @@ private fun TvHomeScreen(
                 }
             }
         }
+        if (NewEpisodes.items.isNotEmpty()) {
+            item { TvSectionTitle("🆕 নতুন এপিসোড এসেছে") }
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) {
+                    items(NewEpisodes.items.toList()) { r ->
+                        TvPosterCard(r.title, r.url, r.poster, r.subtitle, Modifier.width(150.dp)) { NewEpisodes.dismiss(r.url); onOpen(r) }
+                    }
+                }
+            }
+        }
         item { TvSectionTitle("Latest Updates") }
         item {
             if (loading && recommendations.isEmpty()) {
@@ -613,6 +628,7 @@ private fun TvHomeScreen(
                 }
             }
         }
+        item { TvPhoneRemoteCard() }
         // প্রতিটা ক্যাটাগরির আলাদা সারি (স্ক্রিনে এলে তবেই লোড হয়)
         categories.filterNot { isWebOnlySite(it.url) }.forEach { cat ->
             item(key = cat.url) { TvCategoryRow(cat, onCategory, onOpen) }
@@ -683,6 +699,7 @@ private fun TvSearchScreen(onOpen: (SearchHit) -> Unit, onPlay: (SearchHit) -> U
     var filterMenu by remember { mutableStateOf(false) }
     var allServers by remember { mutableStateOf(false) }
     val fieldFocus = remember { FocusRequester() }
+    val voice = rememberVoiceSearch { said -> query = said; submitted = said }
 
     LaunchedEffect(Unit) {
         delay(200)
@@ -748,6 +765,7 @@ private fun TvSearchScreen(onOpen: (SearchHit) -> Unit, onPlay: (SearchHit) -> U
                         }
                     )
                 }
+                TvChip("🎤 বলুন") { voice() }
                 TvChip(if (allServers) "🌐 সব সার্ভার" else "📍 এই সার্ভার", selected = allServers) { allServers = !allServers }
                 Box {
                     TvChip("Filters: $filter", leading = { Icon(Icons.Filled.Tune, null, tint = Color.White, modifier = Modifier.size(18.dp)) }) { filterMenu = true }
@@ -902,8 +920,11 @@ private fun TvFolderScreen(
         }
     }
 
-    val videos = entries.filter { it.isVideo }
-    val folders = entries.filter { it.isFolder }.sortedWith(compareByDescending<MediaEntry> { it.name.startsWith("»").not() }.thenByDescending { it.sourceOrder })
+    var sortMode by remember(location.url) { mutableStateOf("নতুন") }
+    var hideWatched by remember(location.url) { mutableStateOf(false) }
+    val wv = WatchedStore.version
+    val videos = entries.filter { it.isVideo }.filter { !hideWatched || !WatchedStore.isWatched(context, it.url) }
+    val folders = sortEntries(entries.filter { it.isFolder }, sortMode)
     val poster = location.poster ?: entries.firstOrNull { it.isImage }?.url
     val queue = videos.map { PlayItem(it.name, it.url) }
 
@@ -981,8 +1002,11 @@ private fun TvFolderScreen(
                                 .padding(horizontal = 16.dp, vertical = 13.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("${i + 1}", color = TvAccent, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.width(36.dp))
+                            Text(if (WatchedStore.isWatched(context, v.url) && wv >= 0) "✓" else "${i + 1}", color = TvAccent, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.width(36.dp))
                             Text(v.name, color = TvText, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            QualityBadges(v.name, Modifier.padding(horizontal = 8.dp))
+                            FileSizeText(v.url)
+                            Spacer(Modifier.width(8.dp))
                             Icon(Icons.Filled.PlayArrow, null, tint = TvMuted)
                         }
                     }
@@ -1006,6 +1030,14 @@ private fun TvFolderScreen(
             item(span = { GridItemSpan(maxLineSpan) }) { Text("এই ফোল্ডারে কিছু নেই", color = TvMuted, modifier = Modifier.padding(8.dp)) }
         }
 
+        if (videos.isNotEmpty() || folders.size in 1..3) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                AlsoOnServers(location.title, location.url) { hit -> onOpenFolder(MediaEntry(name = hit.title, url = hit.url, isFolder = true, isVideo = false, isImage = false), hit.poster) }
+            }
+        }
+        if (folders.size > 3) {
+            item(span = { GridItemSpan(maxLineSpan) }) { SortChips(sortMode, hideWatched, { sortMode = it }, { hideWatched = it }) }
+        }
         if (folders.isNotEmpty()) {
             if (videos.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { TvSectionTitle("আরও") }
             items(folders, key = { "f" + it.url }) { f ->

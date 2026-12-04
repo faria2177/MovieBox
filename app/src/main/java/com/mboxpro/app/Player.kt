@@ -23,6 +23,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -231,6 +234,13 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
     var sleepAfterEpisode by remember { mutableStateOf(false) }
     var autoNextCancelled by remember { mutableStateOf(false) }
     var introSkipped by remember { mutableStateOf(false) }
+    var boost by remember { mutableIntStateOf(100) }
+    var loudness by remember { mutableStateOf<android.media.audiofx.LoudnessEnhancer?>(null) }
+    var abA by remember { mutableLongStateOf(-1L) }
+    var abB by remember { mutableLongStateOf(-1L) }
+    var videoZoom by remember { mutableFloatStateOf(1f) }
+    var castSheet by remember { mutableStateOf(false) }
+    var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
     val configuration = LocalConfiguration.current
     val inPip = remember(configuration) {
         android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && activity?.isInPictureInPictureMode == true
@@ -274,7 +284,11 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
     }
 
     fun saveResume() {
-        ResumeStore.save(context, items[index].url, player.currentPosition, player.duration)
+        val pos = player.currentPosition
+        val dur = player.duration
+        ResumeStore.save(context, items[index].url, pos, dur)
+        if (dur > 60_000 && pos.toFloat() / dur > 0.9f) WatchedStore.mark(context, items[index].url)
+        WatchNext.publish(context, items[index], pos, dur)
     }
 
     fun applyHeaders(item: PlayItem) {
@@ -329,6 +343,7 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
                 buffering = state == Player.STATE_BUFFERING
                 if (state == Player.STATE_ENDED) {
                     ResumeStore.save(context, items[index].url, 0, 0)
+                    WatchedStore.mark(context, items[index].url)
                     if (sleepAfterEpisode) {
                         sleepAfterEpisode = false
                         controlsVisible = true
@@ -347,6 +362,8 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
         player.addListener(listener)
         onDispose {
             saveResume()
+            ContinueWidget.refresh(context)
+            try { loudness?.release() } catch (_: Exception) { }
             player.removeListener(listener)
             player.release()
         }
@@ -359,6 +376,7 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
             position = player.currentPosition
             duration = player.duration.coerceAtLeast(0L)
             bufferedPos = player.bufferedPosition
+            if (abA >= 0 && abB > abA && position >= abB) player.seekTo(abA)
             if (++tick % 20 == 0) saveResume()
             delay(500)
         }
@@ -565,6 +583,38 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
         showHint("স্ক্রিন: ${next.second}")
     }
 
+    fun takeScreenshot() {
+        val sv = playerViewRef?.videoSurfaceView as? android.view.SurfaceView
+        if (sv == null || android.os.Build.VERSION.SDK_INT < 24 || sv.width <= 0) { showHint("স্ক্রিনশট নেওয়া যায়নি"); return }
+        val bmp = android.graphics.Bitmap.createBitmap(sv.width, sv.height, android.graphics.Bitmap.Config.ARGB_8888)
+        try {
+            android.view.PixelCopy.request(sv, bmp, { result ->
+                if (result != android.view.PixelCopy.SUCCESS) { showHint("স্ক্রিনশট নেওয়া যায়নি"); return@request }
+                try {
+                    val name = "MBox_${System.currentTimeMillis()}.jpg"
+                    if (android.os.Build.VERSION.SDK_INT >= 29) {
+                        val values = android.content.ContentValues().apply {
+                            put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, name)
+                            put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                            put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/MBox Pro")
+                        }
+                        val uri = context.contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                        uri?.let { u -> context.contentResolver.openOutputStream(u)?.use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, it) } }
+                    } else {
+                        @Suppress("DEPRECATION")
+                        val dir = java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES), "MBox Pro").apply { mkdirs() }
+                        java.io.File(dir, name).outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, it) }
+                    }
+                    showHint("📸 সেভ হয়েছে: Pictures/MBox Pro")
+                } catch (_: Exception) {
+                    showHint("স্ক্রিনশট সেভ করা যায়নি")
+                }
+            }, android.os.Handler(android.os.Looper.getMainLooper()))
+        } catch (_: Exception) {
+            showHint("স্ক্রিনশট নেওয়া যায়নি")
+        }
+    }
+
     fun moreSheet() {
         openSheet("আরও", buildList {
             add(SheetOption("অন্য প্লেয়ারে খুলুন (MX / VLC)") {
@@ -578,6 +628,27 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
                 }
             })
             add(SheetOption("শুরু থেকে চালান") { player.seekTo(0); player.play() })
+            if (!isTv) add(SheetOption("📺 TV-তে পাঠান (একই Wi-Fi)") { player.pause(); castSheet = true })
+            add(SheetOption("🔊 শব্দ বাড়ানো: $boost% → ${if (boost >= 200) 100 else boost + 50}%") {
+                boost = if (boost >= 200) 100 else boost + 50
+                try {
+                    if (loudness == null && player.audioSessionId != C.AUDIO_SESSION_ID_UNSET) loudness = android.media.audiofx.LoudnessEnhancer(player.audioSessionId)
+                    loudness?.setTargetGain(((boost - 100) * 20))
+                    loudness?.enabled = boost > 100
+                    showHint("শব্দ $boost%")
+                } catch (_: Exception) {
+                    showHint("এই ডিভাইসে শব্দ বাড়ানো যায় না")
+                }
+            })
+            add(SheetOption("📸 স্ক্রিনশট নিন") { takeScreenshot() })
+            add(SheetOption(if (abA < 0) "🔁 A-B রিপিট: A চিহ্ন দিন" else if (abB < 0) "🔁 A-B রিপিট: B চিহ্ন দিন" else "🔁 A-B রিপিট বন্ধ") {
+                when {
+                    abA < 0 -> { abA = player.currentPosition; showHint("A = ${formatTime(abA)}") }
+                    abB < 0 -> { abB = player.currentPosition.coerceAtLeast(abA + 1000); player.seekTo(abA); showHint("A-B রিপিট চালু") }
+                    else -> { abA = -1; abB = -1; showHint("A-B রিপিট বন্ধ") }
+                }
+            })
+            if (videoZoom != 1f) add(SheetOption("জুম স্বাভাবিক করুন") { videoZoom = 1f })
             val sleepLabel = when {
                 sleepAfterEpisode -> "এপিসোড শেষে"
                 sleepAt > 0L -> "${((sleepAt - System.currentTimeMillis()) / 60_000).coerceAtLeast(1)} মিনিট বাকি"
@@ -645,6 +716,7 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
         AndroidView(
             factory = { ctx ->
                 PlayerView(ctx).apply {
+                    playerViewRef = this
                     this.player = player
                     useController = false
                     keepScreenOn = true
@@ -655,6 +727,8 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
             },
             update = {
                 it.resizeMode = resizeMode
+                it.scaleX = videoZoom
+                it.scaleY = videoZoom
                 it.subtitleView?.let { sv ->
                     sv.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subScale)
                     sv.setStyle(
@@ -677,6 +751,23 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
             Box(
                 Modifier
                     .fillMaxSize()
+                    .pointerInput(locked) {
+                        if (locked) return@pointerInput
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            do {
+                                val ev = awaitPointerEvent()
+                                if (ev.changes.count { it.pressed } >= 2) {
+                                    val z = ev.calculateZoom()
+                                    if (z != 1f) {
+                                        videoZoom = (videoZoom * z).coerceIn(1f, 3f)
+                                        showHint("জুম ${(videoZoom * 100).toInt()}%")
+                                    }
+                                    ev.changes.forEach { it.consume() }
+                                }
+                            } while (ev.changes.any { it.pressed })
+                        }
+                    }
                     .pointerInput(locked) {
                         detectTapGestures(
                             onTap = { controlsVisible = !controlsVisible; touch() },
@@ -935,6 +1026,10 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
                     PlayerTextButton("বাতিল") { autoNextCancelled = true }
                 }
             }
+        }
+
+        if (castSheet) {
+            CastToTvSheet(items[index].copy(url = items[index].url)) { castSheet = false }
         }
 
         // সাইড শিট (অডিও / সাবটাইটেল / স্পিড / আরও)

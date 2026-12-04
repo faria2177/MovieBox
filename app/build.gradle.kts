@@ -13,8 +13,8 @@ android {
         applicationId = "com.mboxpro.app"
         minSdk = 23
         targetSdk = 35
-        versionCode = 17
-        versionName = "2.2.0"
+        versionCode = 18
+        versionName = "3.0.0"
     }
 
     val hasReleaseKey = file("mboxpro.jks").let { it.exists() && it.length() > 0 } &&
@@ -74,5 +74,8 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-ui:1.5.1")
     implementation("androidx.media3:media3-exoplayer-hls:1.5.1")
+    implementation("androidx.media3:media3-exoplayer-dash:1.5.1")
+    // FFmpeg অডিও ডিকোডার (AC3/EAC3/DTS/TrueHD) — MX Player-এর মতো সব ফাইলে শব্দ
+    implementation("org.jellyfin.media3:media3-ffmpeg-decoder:1.5.0+1")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

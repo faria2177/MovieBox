@@ -140,7 +140,7 @@ data class Category(val name: String, val urls: List<String>) {
     val url: String get() = urls.joinToString(MULTI_URL_SEPARATOR)
 }
 
-private const val MULTI_URL_SEPARATOR = "|"
+internal const val MULTI_URL_SEPARATOR = "|"
 data class MediaEntry(
     val name: String,
     val url: String,
@@ -157,7 +157,7 @@ data class SearchHit(val title: String, val url: String, val poster: String?, va
 /* ============================================================================
    THEME & BACKGROUND COLOR PALETTES (GLASS UI + RICHER DARK EMERALD)
    ============================================================================ */
-private data class BgPalette(
+internal data class BgPalette(
     val id: String,
     val label: String,
     val swatchColor: Color,
@@ -175,7 +175,7 @@ private data class BgPalette(
     val darkAccent: Color
 )
 
-private val bgPalettes = listOf(
+internal val bgPalettes = listOf(
     BgPalette(
         id = "cool_blue",
         label = "Cool Blue",
@@ -263,29 +263,29 @@ private val bgPalettes = listOf(
     )
 )
 
-private var appDarkMode by mutableStateOf(false)
-private var selectedPaletteId by mutableStateOf("cool_blue")
-private var downloadsEnabled by mutableStateOf(true)
-private var downloadOnlyMp4Mkv by mutableStateOf(false)
+internal var appDarkMode by mutableStateOf(false)
+internal var selectedPaletteId by mutableStateOf("cool_blue")
+internal var downloadsEnabled by mutableStateOf(true)
+internal var downloadOnlyMp4Mkv by mutableStateOf(false)
 
-private val currentPalette: BgPalette
+internal val currentPalette: BgPalette
     get() = bgPalettes.firstOrNull { it.id == selectedPaletteId } ?: bgPalettes.first()
 
-private val bgDark: Color
+internal val bgDark: Color
     get() = if (appDarkMode) currentPalette.darkBg else currentPalette.lightBg
-private val cardDark: Color
+internal val cardDark: Color
     get() = if (appDarkMode) currentPalette.darkCard else currentPalette.lightCard
-private val tagDark: Color
+internal val tagDark: Color
     get() = if (appDarkMode) currentPalette.darkTag else currentPalette.lightTag
-private val textMuted: Color
+internal val textMuted: Color
     get() = if (appDarkMode) currentPalette.darkMutedText else currentPalette.lightMutedText
-private val primaryText: Color
+internal val primaryText: Color
     get() = if (appDarkMode) currentPalette.darkPrimaryText else currentPalette.lightPrimaryText
-private val accentRed: Color
+internal val accentRed: Color
     get() = if (appDarkMode) currentPalette.darkAccent else currentPalette.lightAccent
-private val starGold = Color(0xFFE0A83A)
+internal val starGold = Color(0xFFE0A83A)
 
-private fun Modifier.appSurfaceBackground(): Modifier {
+internal fun Modifier.appSurfaceBackground(): Modifier {
     return if (appDarkMode && selectedPaletteId == "emerald_mint") {
         this.background(
             Brush.verticalGradient(
@@ -304,11 +304,11 @@ private fun Modifier.appSurfaceBackground(): Modifier {
 /* ============================================================================
    SINGLE-ACTIVE DOWNLOAD QUEUE MANAGER (AUTO-RESUME ON ABORT + MOVIES/MBox Pro)
    ============================================================================ */
-private enum class DownloadStatus {
+internal enum class DownloadStatus {
     QUEUED, DOWNLOADING, PAUSED, COMPLETED, FAILED
 }
 
-private data class DownloadTaskItem(
+internal data class DownloadTaskItem(
     val id: String,
     val title: String,
     val fileName: String,
@@ -319,7 +319,7 @@ private data class DownloadTaskItem(
     val errorMessage: String = ""
 )
 
-private object DownloadQueueManager {
+internal object DownloadQueueManager {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val tasks = mutableStateListOf<DownloadTaskItem>()
     private var activeJob: Job? = null
@@ -723,7 +723,7 @@ private object DownloadQueueManager {
     }
 }
 
-private fun formatBytes(bytes: Long): String {
+internal fun formatBytes(bytes: Long): String {
     if (bytes <= 0L) return "0 MB"
     val mb = bytes / (1024.0 * 1024.0)
     return if (mb >= 1024.0) {
@@ -736,7 +736,7 @@ private fun formatBytes(bytes: Long): String {
 /* ============================================================================
    INTERNAL STORAGE ONLY THUMBNAIL & FOLDER MAPPING STORE
    ============================================================================ */
-private object InternalStorageStore {
+internal object InternalStorageStore {
     private val folderPosterMap = ConcurrentHashMap<String, String>()
     private var mapLoaded = false
     private val scanSemaphore = Semaphore(4)
@@ -870,7 +870,7 @@ private object InternalStorageStore {
     }
 }
 
-private fun readRecommendationList(raw: String?): List<Recommendation> {
+internal fun readRecommendationList(raw: String?): List<Recommendation> {
     if (raw.isNullOrBlank()) return emptyList()
     return try {
         val array = JSONArray(raw)
@@ -900,7 +900,7 @@ data class MediaServer(
     val categories: List<Category>
 )
 
-private val servers = listOf(
+internal val servers = listOf(
     MediaServer(
         id = "dhakaflix",
         name = "DHAKA-FLIX",
@@ -1017,19 +1017,19 @@ private val servers = listOf(
     )
 )
 
-private var selectedServerId by mutableStateOf("dhakaflix")
+internal var selectedServerId by mutableStateOf("dhakaflix")
 
-private val currentServer: MediaServer
+internal val currentServer: MediaServer
     get() = servers.firstOrNull { it.id == selectedServerId } ?: servers.first()
 
-private val categories: List<Category>
+internal val categories: List<Category>
     get() = currentServer.categories
 
 
-private val videoExtensions = listOf(".mp4", ".mkv", ".avi", ".mov", ".webm", ".m4v", ".ts")
-private val imageExtensions = listOf(".jpg", ".jpeg", ".png", ".webp", ".bmp")
+internal val videoExtensions = listOf(".mp4", ".mkv", ".avi", ".mov", ".webm", ".m4v", ".ts")
+internal val imageExtensions = listOf(".jpg", ".jpeg", ".png", ".webp", ".bmp")
 
-private val datePatterns = listOf(
+internal val datePatterns = listOf(
     "yyyy-MM-dd HH:mm",
     "yyyy-MM-dd",
     "dd-MMM-yyyy HH:mm",
@@ -1040,7 +1040,7 @@ private val datePatterns = listOf(
     "MM/dd/yyyy"
 )
 
-private fun parseDateToMillis(rawText: String): Long {
+internal fun parseDateToMillis(rawText: String): Long {
     val match = Regex(
         "(\\d{4}-\\d{2}-\\d{2}(?:\\s+\\d{2}:\\d{2})?|\\d{2}-[A-Za-z]{3}-\\d{4}(?:\\s+\\d{2}:\\d{2})?|\\d{2}/[A-Za-z]{3}/\\d{4}(?:\\s+\\d{2}:\\d{2})?|\\d{2}/\\d{2}/\\d{4}(?:\\s+\\d{1,2}:\\d{2}(?::\\d{2})?(?:\\s*[APap][Mm])?)?)"
     ).find(rawText)?.value ?: return 0L
@@ -1058,7 +1058,7 @@ private fun parseDateToMillis(rawText: String): Long {
     return 0L
 }
 
-private fun yearPriorityBoost(name: String): Long {
+internal fun yearPriorityBoost(name: String): Long {
     val decoded = try { URLDecoder.decode(name, "UTF-8") } catch (_: Exception) { name }
     val years = Regex("\\b(19\\d{2}|20\\d{2})\\b").findAll(decoded)
         .mapNotNull { it.value.toIntOrNull() }
@@ -1071,7 +1071,7 @@ private fun yearPriorityBoost(name: String): Long {
    CIRCLE FTP NEW — new.circleftp.net JSON API (ওয়েবসাইট নিজেও এই API ব্যবহার করে)
    ক্যাটাগরি -> পোস্ট (ফোল্ডার) -> সিজন (ফোল্ডার) -> ভিডিও; পোস্টার ছবি image entry হিসেবে আসে
    ============================================================================ */
-private object CircleNewApi {
+internal object CircleNewApi {
     private const val SITE_HOST = "new.circleftp.net"
     private const val SITE = "http://new.circleftp.net"
     private const val API = "http://new.circleftp.net:5000/api"
@@ -1248,7 +1248,7 @@ private object CircleNewApi {
    KHULNAPLEX — PHP সাইট: movies.php?category=X&page=N (movie-card) -> watch.php?id=..&type=movie
    পেজগুলো আলাদা লিংক না দিয়ে "Next" ধরে ধরে নিজে থেকেই পরের পেজ লোড হয়
    ============================================================================ */
-private object KhulnaplexSite {
+internal object KhulnaplexSite {
     private const val HOST = "khulnaplex.net"
     private val posterHints = ConcurrentHashMap<String, String>()
     fun posterHint(url: String): String? = posterHints[url]
@@ -1390,7 +1390,7 @@ private object KhulnaplexSite {
    ভিডিও: /api/stream/video/stream?type=movies|tv_shows&id=
    ছবি:   /content-images/{movies|tv-shows}/posters/{poster_path}  বা  /api/stream/image/{type}/{id}/poster?size=
    ============================================================================ */
-private object CtgHallApi {
+internal object CtgHallApi {
     private const val PAGE_SIZE = 30
     private const val UA =
         "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
@@ -1605,7 +1605,7 @@ private object CtgHallApi {
    তালিকা পেজ: ছবিসহ <a> লিংকগুলো = মুভি; "Next" লিংক = পরের পেজ
    মুভি পেজ: <video>/<source>/<a>/JS-এর ভেতরের .mkv/.mp4/.m3u8 লিংক = ভিডিও
    ============================================================================ */
-private object GenericHtmlSite {
+internal object GenericHtmlSite {
     private val hosts = setOf("hd.circleftp.net")
     private val posterHints = ConcurrentHashMap<String, String>()
     fun posterHint(url: String): String? = posterHints[url]
@@ -1715,7 +1715,7 @@ private object GenericHtmlSite {
    /movies?language=..&genre=..  ->  /api/v1/catalog/browse  ->  /movie/{tmdb} বা /series/{tmdb}
    সিরিজ: /api/catalog/tv/{id} -> /api/catalog/tv/{id}/season/{n}
    ============================================================================ */
-private object NaturalBdApi {
+internal object NaturalBdApi {
     private const val PAGE_SIZE = 40
     private val posterHints = ConcurrentHashMap<String, String>()
     fun posterHint(url: String): String? = posterHints[url]
@@ -1997,7 +1997,7 @@ private object NaturalBdApi {
     }
 }
 
-private suspend fun scanFolder(url: String, timeoutMs: Int = 14000): Result<List<MediaEntry>> {
+internal suspend fun scanFolder(url: String, timeoutMs: Int = 14000): Result<List<MediaEntry>> {
     if (CircleNewApi.handles(url)) return withContext(Dispatchers.IO) { CircleNewApi.scan(url, timeoutMs) }
     if (KhulnaplexSite.handles(url)) return withContext(Dispatchers.IO) { KhulnaplexSite.scan(url, timeoutMs) }
     if (NaturalBdApi.handles(url)) return withContext(Dispatchers.IO) { NaturalBdApi.scan(url, timeoutMs) }
@@ -2021,7 +2021,7 @@ private suspend fun scanFolder(url: String, timeoutMs: Int = 14000): Result<List
     return Result.success(merged)
 }
 
-private suspend fun scanSingleFolder(url: String, timeoutMs: Int): Result<List<MediaEntry>> = withContext(Dispatchers.IO) {
+internal suspend fun scanSingleFolder(url: String, timeoutMs: Int): Result<List<MediaEntry>> = withContext(Dispatchers.IO) {
     try {
         val doc = Jsoup.connect(url).userAgent("Mozilla/5.0").timeout(timeoutMs).ignoreContentType(true).get()
         val host = URL(url).host
@@ -2067,7 +2067,7 @@ private suspend fun scanSingleFolder(url: String, timeoutMs: Int): Result<List<M
     }
 }
 
-private suspend fun findPosterDeep(folderUrl: String): String? = withContext(Dispatchers.IO) {
+internal suspend fun findPosterDeep(folderUrl: String): String? = withContext(Dispatchers.IO) {
     val level1 = scanFolder(folderUrl, 9000).getOrNull().orEmpty()
     val poster1 = level1.firstOrNull { it.isImage }?.url
     if (poster1 != null) return@withContext poster1
@@ -2082,7 +2082,7 @@ private suspend fun findPosterDeep(folderUrl: String): String? = withContext(Dis
     level3.firstOrNull { it.isImage }?.url
 }
 
-private fun latestFreshnessScore(entry: MediaEntry, nestedMaxModified: Long = 0L): Long {
+internal fun latestFreshnessScore(entry: MediaEntry, nestedMaxModified: Long = 0L): Long {
     val maxDate = maxOf(entry.lastModifiedMs, nestedMaxModified)
     val yearBoost = yearPriorityBoost(entry.name)
     val positionalBoost = entry.sourceOrder.toLong() * 1_000L
@@ -2093,21 +2093,21 @@ private fun latestFreshnessScore(entry: MediaEntry, nestedMaxModified: Long = 0L
    RECOMMENDATIONS LOADER (DEEP YEAR / ALPHA / SEASON SUBFOLDER SUPPORT + RETRY)
    ============================================================================ */
 /** এই সাইটগুলো পুরোটাই অ্যাপের ভেতরের ব্রাউজারে খোলে (নিজস্ব প্লেয়ার/লাইভ টিভি) */
-private val webOnlyHosts = setOf("tv.bdiptv.net")
+internal val webOnlyHosts = setOf("tv.bdiptv.net")
 
-private fun isWebOnlySite(url: String): Boolean = try {
+internal fun isWebOnlySite(url: String): Boolean = try {
     url.endsWith("#web") || URL(url).host.lowercase() in webOnlyHosts
 } catch (_: Exception) {
     false
 }
 
-private fun isApiCategory(url: String): Boolean =
+internal fun isApiCategory(url: String): Boolean =
     CircleNewApi.handles(url) || KhulnaplexSite.handles(url) || NaturalBdApi.handles(url) || CtgHallApi.handles(url) || GenericHtmlSite.handles(url)
 
-private fun apiPosterHint(url: String): String? =
+internal fun apiPosterHint(url: String): String? =
     NaturalBdApi.posterHint(url) ?: KhulnaplexSite.posterHint(url) ?: CircleNewApi.posterHint(url) ?: CtgHallApi.posterHint(url) ?: GenericHtmlSite.posterHint(url)
 
-private suspend fun scanCategoryRecommendations(category: Category): List<Recommendation> = withContext(Dispatchers.IO) {
+internal suspend fun scanCategoryRecommendations(category: Category): List<Recommendation> = withContext(Dispatchers.IO) {
     if (isWebOnlySite(category.url)) return@withContext emptyList()
     // API/ওয়েবসাইট সার্ভার: তালিকা থেকেই সরাসরি পোস্টারসহ প্রিভিউ (ভেতরে ঢুকে ভিডিও খোঁজার দরকার নেই)
     if (isApiCategory(category.url)) {
@@ -2218,7 +2218,7 @@ private suspend fun scanCategoryRecommendations(category: Category): List<Recomm
     results
 }
 
-private suspend fun loadRecommendations(): List<Recommendation> = withContext(Dispatchers.IO) {
+internal suspend fun loadRecommendations(): List<Recommendation> = withContext(Dispatchers.IO) {
     val collected = Collections.synchronizedList(mutableListOf<Recommendation>())
 
     coroutineScope {
@@ -2240,7 +2240,7 @@ private suspend fun loadRecommendations(): List<Recommendation> = withContext(Di
         .take(90)
 }
 
-private fun normalizeSearchText(input: String): String {
+internal fun normalizeSearchText(input: String): String {
     return try {
         URLDecoder.decode(input, "UTF-8")
     } catch (_: Exception) {
@@ -2251,7 +2251,7 @@ private fun normalizeSearchText(input: String): String {
         .trim()
 }
 
-private suspend fun searchAllCategories(query: String): List<SearchHit> = withContext(Dispatchers.IO) {
+internal suspend fun searchAllCategories(query: String): List<SearchHit> = withContext(Dispatchers.IO) {
     val normalizedQuery = normalizeSearchText(query)
     if (normalizedQuery.isBlank()) return@withContext emptyList()
 
@@ -2323,7 +2323,7 @@ private suspend fun searchAllCategories(query: String): List<SearchHit> = withCo
     found.take(80)
 }
 
-private fun subtitleMimeType(uriOrName: String): String? {
+internal fun subtitleMimeType(uriOrName: String): String? {
     val path = uriOrName.substringBefore("?").lowercase()
     return when {
         path.endsWith(".srt") -> MimeTypes.APPLICATION_SUBRIP
@@ -2333,7 +2333,7 @@ private fun subtitleMimeType(uriOrName: String): String? {
     }
 }
 
-private suspend fun findSameFolderSubtitles(videoUrl: String): List<MediaItem.SubtitleConfiguration> =
+internal suspend fun findSameFolderSubtitles(videoUrl: String): List<MediaItem.SubtitleConfiguration> =
     withContext(Dispatchers.IO) {
         try {
             val video = URL(videoUrl)
@@ -2388,7 +2388,11 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(isDark, currentBg) {
                     applySystemBarColors(isDark, currentBg)
                 }
-                MBoxProApp()
+                val ctx = LocalContext.current
+                val config = androidx.compose.ui.platform.LocalConfiguration.current
+                // Android TV বা বড় স্ক্রিনে সাইডবার UI, ফোনে আগের UI
+                val tvUi = remember(config.screenWidthDp) { isTvDevice(ctx) || config.screenWidthDp >= 900 }
+                if (tvUi) TvMBoxApp() else MBoxProApp()
             }
         }
     }
@@ -2429,6 +2433,7 @@ fun MBoxProApp() {
     var error by remember { mutableStateOf("") }
     var playingUrl by remember { mutableStateOf<String?>(null) }
     var playingTitle by remember { mutableStateOf("") }
+    var playQueue by remember { mutableStateOf(emptyList<PlayItem>()) }
     var showSettings by remember { mutableStateOf(false) }
     var showDownloads by remember { mutableStateOf(false) }
     var webPageUrl by remember { mutableStateOf<String?>(null) }
@@ -2510,10 +2515,10 @@ fun MBoxProApp() {
     }
 
     fun back() {
-        if (webPageUrl != null) {
-            webPageUrl = null
-        } else if (playingUrl != null) {
+        if (playingUrl != null) {
             playingUrl = null
+        } else if (webPageUrl != null) {
+            webPageUrl = null
         } else if (showDownloads) {
             showDownloads = false
         } else if (showSettings) {
@@ -2602,9 +2607,22 @@ fun MBoxProApp() {
             .appSurfaceBackground()
     ) {
         when {
-            webPageUrl != null -> SiteWebScreen(webPageUrl!!) { webPageUrl = null }
+            playingUrl != null -> {
+                val queue = playQueue.takeIf { q -> q.any { it.url == playingUrl } } ?: listOf(PlayItem(playingTitle, playingUrl!!))
+                MxPlayerScreen(queue, queue.indexOfFirst { it.url == playingUrl }.coerceAtLeast(0)) {
+                    playingUrl = null
+                    playQueue = emptyList()
+                }
+            }
 
-            playingUrl != null -> VideoPlayerScreen(playingUrl!!, playingTitle) { playingUrl = null }
+            webPageUrl != null -> SiteWebScreen(
+                webPageUrl!!,
+                onPlayMedia = { media, referer ->
+                    playQueue = listOf(PlayItem("Stream", media, referer))
+                    playingTitle = "Stream"
+                    playingUrl = media
+                }
+            ) { webPageUrl = null }
 
             showDownloads -> DownloadQueueScreen(onBack = { showDownloads = false })
 
@@ -2632,6 +2650,7 @@ fun MBoxProApp() {
                 onOpenDownloads = { showDownloads = true },
                 onFolder = { openFolder(it.name, it.url) },
                 onVideo = { video ->
+                    playQueue = entries.filter { it.isVideo }.map { PlayItem(it.name, it.url) }
                     recentlyWatched = (listOf(Recommendation(video.name, video.url, currentPoster, "Continue Watching")) + recentlyWatched)
                         .distinctBy { it.url }.take(12)
                     playingTitle = video.name
@@ -2721,7 +2740,7 @@ fun MBoxProApp() {
    SETTINGS SCREEN (THEME + BACKGROUND COLOR PRESETS + DOWNLOAD OPTIONS)
    ============================================================================ */
 @Composable
-private fun SettingsScreen(
+internal fun SettingsScreen(
     onBack: () -> Unit,
     onOpenDownloads: () -> Unit
 ) {
@@ -2937,7 +2956,7 @@ private fun SettingsScreen(
    SINGLE-ACTIVE DOWNLOAD QUEUE SCREEN (PAUSE / RESUME / 3-DOT DELETE)
    ============================================================================ */
 @Composable
-private fun DownloadQueueScreen(onBack: () -> Unit) {
+internal fun DownloadQueueScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val tasks = DownloadQueueManager.tasks
 
@@ -3124,7 +3143,7 @@ private fun DownloadQueueScreen(onBack: () -> Unit) {
    1. HOME SCREEN
    ============================================================================ */
 @Composable
-private fun HomeScreen(
+internal fun HomeScreen(
     recommendations: List<Recommendation>,
     isDarkTheme: Boolean,
     onToggleTheme: () -> Unit,
@@ -3443,7 +3462,7 @@ private fun HomeScreen(
 }
 
 @Composable
-private fun ServerLogo(server: MediaServer, size: androidx.compose.ui.unit.Dp) {
+internal fun ServerLogo(server: MediaServer, size: androidx.compose.ui.unit.Dp) {
     Box(
         Modifier
             .size(size)
@@ -3466,7 +3485,7 @@ private fun ServerLogo(server: MediaServer, size: androidx.compose.ui.unit.Dp) {
 }
 
 @Composable
-private fun ServerSwitcher(onServerChange: (MediaServer) -> Unit) {
+internal fun ServerSwitcher(onServerChange: (MediaServer) -> Unit) {
     var menuOpen by remember { mutableStateOf(false) }
     val active = currentServer
     Box {
@@ -3520,7 +3539,7 @@ private fun ServerSwitcher(onServerChange: (MediaServer) -> Unit) {
 }
 
 @Composable
-private fun GlassCategorySection(
+internal fun GlassCategorySection(
     title: String,
     items: List<Recommendation>,
     onSeeAll: () -> Unit,
@@ -3592,7 +3611,7 @@ private fun GlassCategorySection(
    2. DETAILS & FOLDER SCREEN (IN-FOLDER SEARCH + MBox Pro HOME BUTTON)
    ============================================================================ */
 @Composable
-private fun MediaDetailsScreen(
+internal fun MediaDetailsScreen(
     title: String,
     initialPoster: String?,
     entries: List<MediaEntry>,
@@ -3964,14 +3983,14 @@ private fun MediaDetailsScreen(
 }
 
 @Composable
-private fun MetaChip(label: String, textColor: Color = primaryText) {
+internal fun MetaChip(label: String, textColor: Color = primaryText) {
     Box(Modifier.clip(RoundedCornerShape(10.dp)).background(tagDark).padding(horizontal = 12.dp, vertical = 6.dp)) {
         Text(label, color = textColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
 @Composable
-private fun FolderCard(folder: MediaEntry, modifier: Modifier, onClick: () -> Unit) {
+internal fun FolderCard(folder: MediaEntry, modifier: Modifier, onClick: () -> Unit) {
     val context = LocalContext.current
     var poster by remember(folder.url) { mutableStateOf(InternalStorageStore.getMappedPoster(context, folder.url)) }
     LaunchedEffect(folder.url) {
@@ -4006,7 +4025,7 @@ private fun FolderCard(folder: MediaEntry, modifier: Modifier, onClick: () -> Un
    3. BROWSE & SAVED SCREENS
    ============================================================================ */
 @Composable
-private fun SearchScreen(onOpenFolder: (SearchHit) -> Unit, onPlayVideo: (SearchHit) -> Unit) {
+internal fun SearchScreen(onOpenFolder: (SearchHit) -> Unit, onPlayVideo: (SearchHit) -> Unit) {
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf(emptyList<SearchHit>()) }
     var loading by remember { mutableStateOf(false) }
@@ -4103,7 +4122,7 @@ private fun SearchScreen(onOpenFolder: (SearchHit) -> Unit, onPlayVideo: (Search
 }
 
 @Composable
-private fun BrowseScreen(
+internal fun BrowseScreen(
     onCategory: (Category) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenDownloads: () -> Unit
@@ -4161,7 +4180,7 @@ private fun BrowseScreen(
 }
 
 @Composable
-private fun TrendingOrSavedScreen(
+internal fun TrendingOrSavedScreen(
     screenTitle: String,
     items: List<Recommendation>,
     emptyMessage: String = "লোড হচ্ছে...",
@@ -4209,7 +4228,7 @@ private fun TrendingOrSavedScreen(
    4. FLOATING PILL BOTTOM NAVIGATION BAR (DYNAMIC THEME & PALETTE SYNC)
    ============================================================================ */
 @Composable
-private fun FloatingBottomNav(tab: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
+internal fun FloatingBottomNav(tab: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
     val navItems = listOf(
         "HOME" to "clapperboard",
         "SEARCH" to "radar",
@@ -4290,7 +4309,7 @@ private fun FloatingBottomNav(tab: String, onSelect: (String) -> Unit, modifier:
    5. IMAGE LOADER (INTERNAL STORAGE) & EXOPLAYER SCREEN
    ============================================================================ */
 @Composable
-private fun NetworkPoster(url: String, modifier: Modifier = Modifier) {
+internal fun NetworkPoster(url: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val bitmap by produceState<Bitmap?>(null, url) {
         value = InternalStorageStore.loadThumbnailFromInternalStorage(context, url)
@@ -4305,7 +4324,7 @@ private fun NetworkPoster(url: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun HiddenSiteWarmup(url: String, onDone: () -> Unit) {
+internal fun HiddenSiteWarmup(url: String, onDone: () -> Unit) {
     var finished by remember(url) { mutableStateOf(false) }
     val finish = {
         if (!finished) {
@@ -4340,13 +4359,15 @@ private fun HiddenSiteWarmup(url: String, onDone: () -> Unit) {
    SITE WEB SCREEN — লগইন লাগে এমন সাইট (Natural BD) অ্যাপের ভেতরে; কুকি মনে থাকে, ফুলস্ক্রিন ভিডিও সাপোর্ট
    ============================================================================ */
 @Composable
-private fun SiteWebScreen(url: String, onClose: () -> Unit) {
+internal fun SiteWebScreen(url: String, onPlayMedia: ((String, String?) -> Unit)? = null, onClose: () -> Unit) {
     val context = LocalContext.current
     var webView by remember { mutableStateOf<WebView?>(null) }
     var customView by remember { mutableStateOf<View?>(null) }
     var customCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
     var progress by remember { mutableStateOf(0) }
     val requestLog = remember { java.util.Collections.synchronizedList(mutableListOf<String>()) }
+    var detectedMedia by remember { mutableStateOf<String?>(null) }
+    val mediaRegex = remember { Regex("\\.(m3u8|mpd|mp4|mkv|webm|m4v)(\\?|$)", RegexOption.IGNORE_CASE) }
 
     fun shareSource() {
         val wv = webView ?: return
@@ -4419,6 +4440,9 @@ private fun SiteWebScreen(url: String, onClose: () -> Unit) {
                         override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                             request?.url?.toString()?.let { u ->
                                 if (!u.startsWith("data:")) {
+                                    if (mediaRegex.containsMatchIn(u.substringBefore("#"))) {
+                                        view?.post { if (detectedMedia == null || u.contains(".m3u8") || u.contains(".mpd")) detectedMedia = u }
+                                    }
                                     synchronized(requestLog) {
                                         requestLog.add("${request?.method ?: "GET"} $u")
                                         if (requestLog.size > 2000) requestLog.removeAt(0)
@@ -4461,6 +4485,28 @@ private fun SiteWebScreen(url: String, onClose: () -> Unit) {
                 },
                 modifier = Modifier.fillMaxSize()
             )
+        }
+
+        if (customView == null && detectedMedia != null && onPlayMedia != null) {
+            Row(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 12.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(Color(0xFFFF2E93))
+                    .clickable {
+                        val media = detectedMedia ?: return@clickable
+                        webView?.evaluateJavascript("document.querySelectorAll('video').forEach(function(v){v.pause()})", null)
+                        onPlayMedia(media, webView?.url)
+                    }
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("MBox প্লেয়ারে চালান", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
         }
 
         if (customView == null) {
@@ -4507,7 +4553,7 @@ private fun SiteWebScreen(url: String, onClose: () -> Unit) {
 }
 
 @Composable
-private fun VideoPlayerScreen(url: String, title: String, onBack: () -> Unit) {
+internal fun VideoPlayerScreen(url: String, title: String, onBack: () -> Unit) {
     val context = LocalContext.current
     var playerError by remember(url) { mutableStateOf("") }
     var subtitleDialog by remember { mutableStateOf(false) }

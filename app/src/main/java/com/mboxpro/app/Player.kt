@@ -75,6 +75,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
@@ -526,7 +527,7 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
             .onPreviewKeyEvent { ev ->
                 if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 touch()
-                val code = ev.key.nativeKeyCode
+                val code = ev.nativeKeyEvent.keyCode
                 // মিডিয়া কী সবসময়
                 when (code) {
                     AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, AndroidKeyEvent.KEYCODE_HEADSETHOOK -> { togglePlay(); return@onPreviewKeyEvent true }

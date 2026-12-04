@@ -50,6 +50,7 @@ import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay10
@@ -88,6 +89,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -116,6 +118,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.CaptionStyleCompat
+import androidx.media3.ui.SubtitleView
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.net.URL
@@ -148,14 +152,31 @@ internal fun isTvDevice(context: Context): Boolean {
         context.packageManager.hasSystemFeature("android.software.leanback")
 }
 
-private object ResumeStore {
+internal object ResumeStore {
     private fun prefs(c: Context) = c.getSharedPreferences("mboxpro_resume", Context.MODE_PRIVATE)
     fun get(c: Context, url: String): Long = prefs(c).getLong(url, 0L)
+    fun duration(c: Context, url: String): Long = prefs(c).getLong("$url#dur", 0L)
+    /** কতটা দেখা হয়েছে (0..1) আর কত মিনিট বাকি; না থাকলে null */
+    fun progress(c: Context, url: String): Pair<Float, Long>? {
+        val pos = get(c, url)
+        val dur = duration(c, url)
+        if (pos <= 0 || dur <= 0) return null
+        return (pos.toFloat() / dur).coerceIn(0f, 1f) to ((dur - pos) / 60_000).coerceAtLeast(1)
+    }
     fun save(c: Context, url: String, position: Long, duration: Long) {
         val p = prefs(c).edit()
-        if (duration > 60_000 && position > 10_000 && position < duration - 30_000) p.putLong(url, position) else p.remove(url)
+        if (duration > 60_000 && position > 10_000 && position < duration - 30_000) {
+            p.putLong(url, position).putLong("$url#dur", duration)
+        } else {
+            p.remove(url).remove("$url#dur")
+        }
         p.apply()
     }
+}
+
+/** হোম বাটন চাপলে ভাসমান উইন্ডো (PiP) চালু করার সংযোগ */
+internal object PipBridge {
+    var onLeave: (() -> Unit)? = null
 }
 
 private fun buildMediaItem(url: String, subtitles: List<MediaItem.SubtitleConfiguration>): MediaItem {
@@ -203,6 +224,17 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
     var extraSubs by remember { mutableStateOf(emptyList<MediaItem.SubtitleConfiguration>()) }
     var portrait by remember { mutableStateOf(false) }
     var interactionTick by remember { mutableLongStateOf(0L) }
+    val playerPrefs = remember { context.getSharedPreferences("mboxpro_settings", Context.MODE_PRIVATE) }
+    var subScale by remember { mutableFloatStateOf(playerPrefs.getFloat("sub_scale", 1f)) }
+    var subBg by remember { mutableStateOf(playerPrefs.getBoolean("sub_bg", true)) }
+    var sleepAt by remember { mutableLongStateOf(0L) }
+    var sleepAfterEpisode by remember { mutableStateOf(false) }
+    var autoNextCancelled by remember { mutableStateOf(false) }
+    var introSkipped by remember { mutableStateOf(false) }
+    val configuration = LocalConfiguration.current
+    val inPip = remember(configuration) {
+        android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && activity?.isInPictureInPictureMode == true
+    }
 
     val rootFocus = remember { FocusRequester() }
     val playFocus = remember { FocusRequester() }
@@ -277,6 +309,8 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
 
     // নতুন আইটেম লোড + একই ফোল্ডারের সাবটাইটেল খোঁজা
     LaunchedEffect(index) {
+        autoNextCancelled = false
+        introSkipped = false
         loadCurrent()
         val subs = try { findSameFolderSubtitles(items[index].url) } catch (_: Exception) { emptyList() }
         if (subs.isNotEmpty()) {
@@ -295,7 +329,11 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
                 buffering = state == Player.STATE_BUFFERING
                 if (state == Player.STATE_ENDED) {
                     ResumeStore.save(context, items[index].url, 0, 0)
-                    if (index < items.lastIndex) goTo(index + 1) else controlsVisible = true
+                    if (sleepAfterEpisode) {
+                        sleepAfterEpisode = false
+                        controlsVisible = true
+                        showHint("😴 স্লিপ টাইমার: এপিসোড শেষে থামানো হলো")
+                    } else if (index < items.lastIndex && !autoNextCancelled) goTo(index + 1) else controlsVisible = true
                 }
             }
 
@@ -324,6 +362,35 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
             if (++tick % 20 == 0) saveResume()
             delay(500)
         }
+    }
+
+    // স্লিপ টাইমার
+    LaunchedEffect(sleepAt) {
+        if (sleepAt > 0L) {
+            while (System.currentTimeMillis() < sleepAt) delay(1000)
+            player.pause()
+            sleepAt = 0L
+            controlsVisible = true
+            showHint("😴 স্লিপ টাইমার: প্লেয়ার থামানো হলো")
+        }
+    }
+
+    fun enterPip() {
+        if (isTv || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) return
+        try {
+            val params = android.app.PictureInPictureParams.Builder()
+                .setAspectRatio(android.util.Rational(16, 9))
+                .build()
+            controlsVisible = false
+            activity?.enterPictureInPictureMode(params)
+        } catch (_: Exception) {
+            Toast.makeText(context, "এই ডিভাইসে ভাসমান উইন্ডো চালু করা যায়নি", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    DisposableEffect(Unit) {
+        PipBridge.onLeave = { if (player.isPlaying) enterPip() }
+        onDispose { PipBridge.onLeave = null }
     }
 
     // কন্ট্রোল নিজে থেকে লুকানো
@@ -464,6 +531,16 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
             add(SheetOption("＋ ফোন থেকে সাবটাইটেল ফাইল (.srt/.vtt)") {
                 subtitlePicker.launch(arrayOf("application/x-subrip", "text/vtt", "text/*", "*/*"))
             })
+            val sizes = listOf(0.8f to "ছোট", 1f to "মাঝারি", 1.3f to "বড়", 1.6f to "খুব বড়")
+            val nextSize = sizes[(sizes.indexOfFirst { abs(it.first - subScale) < 0.01f } + 1).mod(sizes.size)]
+            add(SheetOption("লেখার সাইজ: ${sizes.firstOrNull { abs(it.first - subScale) < 0.01f }?.second ?: "মাঝারি"}  →  ${nextSize.second}") {
+                subScale = nextSize.first
+                playerPrefs.edit().putFloat("sub_scale", subScale).apply()
+            })
+            add(SheetOption("পেছনের কালো বক্স: ${if (subBg) "চালু" else "বন্ধ"}") {
+                subBg = !subBg
+                playerPrefs.edit().putBoolean("sub_bg", subBg).apply()
+            })
         })
     }
 
@@ -501,6 +578,19 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
                 }
             })
             add(SheetOption("শুরু থেকে চালান") { player.seekTo(0); player.play() })
+            val sleepLabel = when {
+                sleepAfterEpisode -> "এপিসোড শেষে"
+                sleepAt > 0L -> "${((sleepAt - System.currentTimeMillis()) / 60_000).coerceAtLeast(1)} মিনিট বাকি"
+                else -> "বন্ধ"
+            }
+            add(SheetOption("😴 স্লিপ টাইমার ($sleepLabel) — 15 মিনিট") { sleepAfterEpisode = false; sleepAt = System.currentTimeMillis() + 15 * 60_000L; showHint("15 মিনিট পর থামবে") })
+            add(SheetOption("😴 স্লিপ টাইমার — 30 মিনিট") { sleepAfterEpisode = false; sleepAt = System.currentTimeMillis() + 30 * 60_000L; showHint("30 মিনিট পর থামবে") })
+            add(SheetOption("😴 স্লিপ টাইমার — 60 মিনিট") { sleepAfterEpisode = false; sleepAt = System.currentTimeMillis() + 60 * 60_000L; showHint("60 মিনিট পর থামবে") })
+            add(SheetOption("😴 স্লিপ টাইমার — এই এপিসোড শেষে", sleepAfterEpisode) { sleepAt = 0L; sleepAfterEpisode = true; showHint("এপিসোড শেষে থামবে") })
+            if (sleepAt > 0L || sleepAfterEpisode) add(SheetOption("স্লিপ টাইমার বন্ধ") { sleepAt = 0L; sleepAfterEpisode = false; showHint("স্লিপ টাইমার বন্ধ") })
+            if (!isTv && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                add(SheetOption("ভাসমান ছোট উইন্ডো (PiP)") { enterPip() })
+            }
             if (items.size > 1) {
                 items.forEachIndexed { i, it ->
                     add(SheetOption("${i + 1}. ${it.title}", i == index) { goTo(i) })
@@ -563,7 +653,22 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
                     isFocusableInTouchMode = false
                 }
             },
-            update = { it.resizeMode = resizeMode },
+            update = {
+                it.resizeMode = resizeMode
+                it.subtitleView?.let { sv ->
+                    sv.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subScale)
+                    sv.setStyle(
+                        CaptionStyleCompat(
+                            android.graphics.Color.WHITE,
+                            if (subBg) 0x99000000.toInt() else android.graphics.Color.TRANSPARENT,
+                            android.graphics.Color.TRANSPARENT,
+                            CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+                            android.graphics.Color.BLACK,
+                            null
+                        )
+                    )
+                }
+            },
             modifier = Modifier.fillMaxSize()
         )
 
@@ -642,7 +747,7 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
         }
 
         // কন্ট্রোল
-        AnimatedVisibility(visible = controlsVisible && !locked, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
+        AnimatedVisibility(visible = controlsVisible && !locked && !inPip, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxWidth().height(130.dp).align(Alignment.TopCenter).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.8f), Color.Transparent))))
                 Box(Modifier.fillMaxWidth().height(170.dp).align(Alignment.BottomCenter).background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f)))))
@@ -662,6 +767,7 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
                     PlayerIconButton(Icons.Filled.ClosedCaption, "Subtitle") { subtitleSheet() }
                     PlayerIconButton(Icons.Filled.Speed, "Speed") { speedSheet() }
                     PlayerIconButton(Icons.Filled.AspectRatio, "Aspect") { cycleAspect() }
+                    if (!isTv && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) PlayerIconButton(Icons.Filled.PictureInPictureAlt, "PiP") { enterPip() }
                     if (!isTv) PlayerIconButton(Icons.Filled.ScreenRotation, "Rotate") { portrait = !portrait }
                     if (!isTv) PlayerIconButton(Icons.Filled.Lock, "Lock") { locked = true; controlsVisible = false; showHint("স্ক্রিন লক") }
                     PlayerIconButton(Icons.Filled.MoreVert, "More") { moreSheet() }
@@ -795,6 +901,38 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
                         }
                     }
                     if (index < items.lastIndex) PlayerTextButton("পরেরটা") { goTo(index + 1) }
+                }
+            }
+        }
+
+        // Skip Intro (সিরিজের প্রথম ৩ মিনিট)
+        if (!inPip && items.size > 1 && !introSkipped && position in 5_000L..180_000L && duration > 600_000L && errorText.isBlank()) {
+            Box(Modifier.align(Alignment.BottomEnd).padding(end = 22.dp, bottom = 110.dp)) {
+                PlayerTextButton("⏭ Skip Intro") {
+                    introSkipped = true
+                    seekBy(85_000)
+                }
+            }
+        }
+
+        // পরের এপিসোডের কাউন্টডাউন (শেষ ২০ সেকেন্ড)
+        val remaining = duration - position
+        if (!inPip && index < items.lastIndex && !autoNextCancelled && duration > 60_000L && remaining in 1L..20_000L) {
+            Column(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 22.dp, bottom = 110.dp)
+                    .width(280.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xE61A1622))
+                    .padding(14.dp)
+            ) {
+                Text("পরের এপিসোড ${remaining / 1000} সেকেন্ডে", color = playerAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(items[index + 1].title, color = Color.White, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PlayerTextButton("▶ এখনই চালান") { goTo(index + 1) }
+                    PlayerTextButton("বাতিল") { autoNextCancelled = true }
                 }
             }
         }

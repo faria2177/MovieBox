@@ -70,6 +70,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.composed
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -241,15 +244,15 @@ fun MobileProApp() {
     var siteWarmupUrl by remember { mutableStateOf<String?>(null) }
     var recommendations by remember { mutableStateOf(emptyList<Recommendation>()) }
     var recLoading by remember { mutableStateOf(true) }
-    var favorites by remember { mutableStateOf(readRecommendationList(prefs.getString("saved_items", "[]"))) }
-    var recent by remember { mutableStateOf(readRecommendationList(prefs.getString("recent_items", "[]"))) }
+    var favorites by remember(currentProfile) { mutableStateOf(readRecommendationList(prefs.getString(profileKey("saved_items"), "[]"))) }
+    var recent by remember(currentProfile) { mutableStateOf(readRecommendationList(prefs.getString(profileKey("recent_items"), "[]"))) }
     var overlay by remember { mutableStateOf<String?>(null) } // SETTINGS / DOWNLOADS
     var serverPicker by remember { mutableStateOf(false) }
 
-    LaunchedEffect(favorites) { saveRecList(context, "saved_items", favorites) }
-    LaunchedEffect(recent) { saveRecList(context, "recent_items", recent) }
+    LaunchedEffect(favorites) { saveRecList(context, profileKey("saved_items"), favorites) }
+    LaunchedEffect(recent) { saveRecList(context, profileKey("recent_items"), recent) }
 
-    LaunchedEffect(selectedServerId) {
+    LaunchedEffect(selectedServerId, kidsMode) {
         recLoading = true
         recommendations = emptyList()
         val warmup = NaturalBdApi.warmupUrlFor(currentServer.categories.firstOrNull()?.url)
@@ -311,9 +314,13 @@ fun MobileProApp() {
                 onPlayMedia = { media, ref -> play(listOf(PlayItem("Stream", media, ref)), 0, null) }
             ) { webPageUrl = null }
 
-            overlay == "SETTINGS" -> Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().appSurfaceBackground()) {
-                SettingsScreen(onBack = { overlay = null }, onOpenDownloads = { overlay = "DOWNLOADS" })
-            }
+            overlay == "SETTINGS" -> ProSettingsScreen(
+                onBack = { overlay = null },
+                onOpenDownloads = { overlay = "DOWNLOADS" },
+                onOpenDownloaded = { overlay = "DOWNLOADED" }
+            )
+
+            overlay == "DOWNLOADED" -> DownloadedScreen(onBack = { overlay = null }, onPlay = { q, i -> play(q, i, null) })
 
             overlay == "DOWNLOADS" -> Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().appSurfaceBackground()) {
                 DownloadQueueScreen(onBack = { overlay = null })
@@ -363,6 +370,7 @@ fun MobileProApp() {
                         onOpen = { openFolder(it.title, it.url, it.poster, fresh = true) }
                     )
                     MTab.MORE -> MobileMore(
+                        onDownloaded = { overlay = "DOWNLOADED" },
                         onSettings = { overlay = "SETTINGS" },
                         onDownloads = { overlay = "DOWNLOADS" },
                         onServers = { serverPicker = true },
@@ -471,9 +479,11 @@ private fun MobileHome(
                                     Box(Modifier.size(40.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f)).border(1.5.dp, Color.White, CircleShape), contentAlignment = Alignment.Center) {
                                         Icon(Icons.Filled.PlayArrow, null, tint = Color.White)
                                     }
+                                    ResumeProgressBar(r.url, Modifier.align(Alignment.BottomStart))
                                 }
                                 Spacer(Modifier.height(6.dp))
                                 Text(r.title, color = TvText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                ResumeRemainingText(r.url)
                             }
                         }
                     }
@@ -574,7 +584,7 @@ private fun MobileCategoryRow(cat: Category, onCategory: (Category) -> Unit, onO
         MRowTitle(cat.name, "See all") { onCategory(cat) }
         when {
             cached == null -> Row(Modifier.padding(start = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                repeat(3) { Box(Modifier.width(118.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp)).background(TvCard)) }
+                repeat(3) { Box(Modifier.width(118.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp)).shimmer()) }
             }
             cached.isEmpty() -> Text("কিছু পাওয়া যায়নি", color = TvMuted, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp))
             else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
@@ -596,6 +606,7 @@ private fun MobileSearch(onOpen: (SearchHit) -> Unit, onPlay: (SearchHit) -> Uni
     var results by remember { mutableStateOf(emptyList<SearchHit>()) }
     var loading by remember { mutableStateOf(false) }
     var filter by remember { mutableStateOf("All") }
+    var allServers by remember { mutableStateOf(false) }
 
     LaunchedEffect(query) {
         if (query.trim().length >= 2) {
@@ -603,10 +614,10 @@ private fun MobileSearch(onOpen: (SearchHit) -> Unit, onPlay: (SearchHit) -> Uni
             submitted = query.trim()
         }
     }
-    LaunchedEffect(submitted) {
+    LaunchedEffect(submitted, allServers) {
         if (submitted.isNotBlank()) {
             loading = true
-            results = try { searchAllCategories(submitted) } catch (_: Exception) { emptyList() }
+            results = try { searchAllCategories(submitted, searchScope(allServers)) } catch (_: Exception) { emptyList() }
             loading = false
         }
     }
@@ -657,8 +668,9 @@ private fun MobileSearch(onOpen: (SearchHit) -> Unit, onPlay: (SearchHit) -> Uni
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("All", "Movies", "Series").forEach { f -> TvChip(f, selected = filter == f) { filter = f } }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item { TvChip(if (allServers) "🌐 সব সার্ভার" else "📍 এই সার্ভার", selected = allServers) { allServers = !allServers } }
+                    items(listOf("All", "Movies", "Series")) { f -> TvChip(f, selected = filter == f) { filter = f } }
                 }
                 Spacer(Modifier.height(6.dp))
                 if (loading) {
@@ -738,7 +750,10 @@ private fun ServerRow(s: MediaServer, onClick: () -> Unit) {
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(s.name, color = TvText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Text("${s.categories.size} ক্যাটাগরি", color = TvMuted, fontSize = 12.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${s.categories.size} ক্যাটাগরি   ", color = TvMuted, fontSize = 12.sp)
+                ServerStatusDot(s.id)
+            }
         }
         if (active) Icon(Icons.Filled.Check, null, tint = TvAccent)
     }
@@ -746,6 +761,7 @@ private fun ServerRow(s: MediaServer, onClick: () -> Unit) {
 
 @Composable
 private fun ServerPickerSheet(onPick: (MediaServer) -> Unit, onDismiss: () -> Unit) {
+    LaunchedEffect(Unit) { if (ServerStatus.status.isEmpty()) ServerStatus.checkAll() }
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).clickable { onDismiss() }) {
         Column(
             Modifier
@@ -790,10 +806,19 @@ private fun MobileGrid(title: String, items: List<Recommendation>, empty: String
 
 /* ---------------- MORE ---------------- */
 @Composable
-private fun MobileMore(onSettings: () -> Unit, onDownloads: () -> Unit, onServers: () -> Unit, recentCount: Int, onClearRecent: () -> Unit) {
-    Column(Modifier.fillMaxSize().statusBarsPadding().padding(16.dp)) {
+private fun MobileMore(onDownloaded: () -> Unit, onSettings: () -> Unit, onDownloads: () -> Unit, onServers: () -> Unit, recentCount: Int, onClearRecent: () -> Unit) {
+    val context = LocalContext.current
+    Column(Modifier.fillMaxSize().statusBarsPadding().padding(16.dp).verticalScrollSafe()) {
         Text("More", color = TvText, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(12.dp))
+        Text("কে দেখছে?", color = TvMuted, fontSize = 13.sp)
+        Spacer(Modifier.height(8.dp))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(ProfileStore.profiles.toList()) { p ->
+                TvChip((if (p.kids) "🧒 " else "👤 ") + p.name, selected = p.name == currentProfile) { ProfileStore.select(context, p.name) }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
                 .background(Brush.linearGradient(listOf(TvAccent, TvAccent2))).padding(18.dp),
@@ -809,6 +834,7 @@ private fun MobileMore(onSettings: () -> Unit, onDownloads: () -> Unit, onServer
         }
         Spacer(Modifier.height(18.dp))
         MoreRow(Icons.Filled.Download, "Downloads", "ডাউনলোড তালিকা ও অগ্রগতি", onDownloads)
+        MoreRow(Icons.Filled.PlayArrow, "ডাউনলোড করা ভিডিও", "অফলাইনে দেখুন", onDownloaded)
         MoreRow(Icons.Filled.Settings, "Settings", "ডাউনলোড ও অন্যান্য সেটিংস", onSettings)
         MoreRow(Icons.Filled.Close, "Continue Watching মুছুন", "$recentCount টি আইটেম", onClearRecent)
         MoreRow(Icons.Filled.Info, "MBox Pro", "সংস্করণ ${BuildConfigInfo.versionName}") {}
@@ -930,6 +956,9 @@ private fun MobileDetailScreen(
                 }
             }
 
+            if (videos.isNotEmpty() || folders.any { it.name.contains("season", true) }) {
+                item(span = { GridItemSpan(maxLineSpan) }) { TmdbInfoBlock(location.title, isSeries) }
+            }
             if (loading) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Box(Modifier.fillMaxWidth().padding(30.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = TvAccent) }
@@ -1012,4 +1041,30 @@ private fun DetailAction(icon: ImageVector, label: String, modifier: Modifier, o
         Spacer(Modifier.width(6.dp))
         Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
+}
+
+
+/* ---------- ছোট সাহায্যকারী ---------- */
+internal fun searchScope(allServers: Boolean): List<Category> =
+    if (!allServers) categories
+    else servers.flatMap { s -> s.categories.filterNot { isWebOnlySite(it.url) }.map { it.copy(name = "${s.name} · ${it.name}") } }
+
+@Composable
+internal fun ResumeProgressBar(url: String, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val p = remember(url) { ResumeStore.progress(context, url) } ?: return
+    Box(modifier.fillMaxWidth().height(4.dp).background(Color.White.copy(alpha = 0.25f))) {
+        Box(Modifier.fillMaxWidth(p.first).height(4.dp).background(TvAccent))
+    }
+}
+
+@Composable
+internal fun ResumeRemainingText(url: String) {
+    val context = LocalContext.current
+    val p = remember(url) { ResumeStore.progress(context, url) } ?: return
+    Text("${p.second} মিনিট বাকি", color = TvMuted, fontSize = 11.sp)
+}
+
+private fun Modifier.verticalScrollSafe(): Modifier = composed {
+    this.verticalScroll(rememberScrollState())
 }

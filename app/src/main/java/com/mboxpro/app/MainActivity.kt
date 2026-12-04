@@ -483,6 +483,7 @@ internal object DownloadQueueManager {
     }
 
     fun resumeOrStartSingle(context: Context, id: String) {
+        DownloadForegroundService.start(context)
         ensureLoaded(context)
         val targetIdx = tasks.indexOfFirst { it.id == id }
         if (targetIdx < 0) return
@@ -900,7 +901,7 @@ data class MediaServer(
     val categories: List<Category>
 )
 
-internal val servers = listOf(
+internal val builtInServers = listOf(
     MediaServer(
         id = "dhakaflix",
         name = "DHAKA-FLIX",
@@ -1057,13 +1058,19 @@ internal val servers = listOf(
     )
 )
 
+/** বিল্ট-ইন + অ্যাপ থেকে যোগ করা সার্ভার */
+internal val servers: List<MediaServer>
+    get() = builtInServers + customServers
+
 internal var selectedServerId by mutableStateOf("dhakaflix")
 
 internal val currentServer: MediaServer
     get() = servers.firstOrNull { it.id == selectedServerId } ?: servers.first()
 
 internal val categories: List<Category>
-    get() = currentServer.categories
+    get() = currentServer.categories.let { all ->
+        if (kidsMode) all.filter { c -> kidsKeywords.any { k -> c.name.lowercase().contains(k) } } else all
+    }
 
 
 internal val videoExtensions = listOf(".mp4", ".mkv", ".avi", ".mov", ".webm", ".m4v", ".ts")
@@ -2292,7 +2299,7 @@ internal fun normalizeSearchText(input: String): String {
         .trim()
 }
 
-internal suspend fun searchAllCategories(query: String): List<SearchHit> = withContext(Dispatchers.IO) {
+internal suspend fun searchAllCategories(query: String, searchIn: List<Category> = categories): List<SearchHit> = withContext(Dispatchers.IO) {
     val normalizedQuery = normalizeSearchText(query)
     if (normalizedQuery.isBlank()) return@withContext emptyList()
 
@@ -2307,7 +2314,7 @@ internal suspend fun searchAllCategories(query: String): List<SearchHit> = withC
     }
 
     coroutineScope {
-        val tasks = categories.map { category ->
+        val tasks = searchIn.filterNot { isWebOnlySite(it.url) }.map { category ->
             async(Dispatchers.IO) {
                 if (CircleNewApi.handles(category.url)) {
                     CircleNewApi.search(query, category.url).forEach { entry ->
@@ -2409,6 +2416,7 @@ internal suspend fun findSameFolderSubtitles(videoUrl: String): List<MediaItem.S
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashReporter.install(this)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val prefs = getSharedPreferences("mboxpro_settings", MODE_PRIVATE)
         appDarkMode = prefs.getBoolean("dark_theme", false)
@@ -2417,6 +2425,12 @@ class MainActivity : ComponentActivity() {
         downloadOnlyMp4Mkv = prefs.getBoolean("download_only_mp4_mkv", false)
         selectedServerId = prefs.getString("selected_server", "dhakaflix") ?: "dhakaflix"
         DownloadQueueManager.ensureLoaded(this)
+        ProfileStore.load(this)
+        CustomServerStore.load(this)
+        if (selectedServerId !in servers.map { it.id }) selectedServerId = builtInServers.first().id
+        if (needsNotificationPermission(this)) {
+            try { requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 77) } catch (_: Exception) { }
+        }
         BuildConfigInfo.versionName = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (_: Exception) { "" }
         applySystemBarColors(true, TvBg)
 
@@ -2435,9 +2449,17 @@ class MainActivity : ComponentActivity() {
                 // Android TV বা ট্যাবলেটে সাইডবার UI, ফোনে আগের UI।
                 // একবারই ঠিক হয় — স্ক্রিন ঘোরালে (প্লেয়ার landscape করলে) আর বদলায় না।
                 val tvUi = remember { isTvDevice(ctx) || config.smallestScreenWidthDp >= 720 }
-                if (tvUi) TvMBoxApp() else MobileProApp()
+                Box(Modifier.fillMaxSize()) {
+                    if (tvUi) TvMBoxApp() else MobileProApp()
+                    AppStartupPrompts()
+                }
             }
         }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        PipBridge.onLeave?.invoke()
     }
 
     private fun applySystemBarColors(isDark: Boolean, background: Color) {

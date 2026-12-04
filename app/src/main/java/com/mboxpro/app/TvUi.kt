@@ -169,14 +169,15 @@ fun TvMBoxApp() {
     var siteWarmupUrl by remember { mutableStateOf<String?>(null) }
     var recommendations by remember { mutableStateOf(emptyList<Recommendation>()) }
     var recLoading by remember { mutableStateOf(true) }
-    var favorites by remember { mutableStateOf(readRecommendationList(prefs.getString("saved_items", "[]"))) }
-    var recent by remember { mutableStateOf(readRecommendationList(prefs.getString("recent_items", "[]"))) }
+    var favorites by remember(currentProfile) { mutableStateOf(readRecommendationList(prefs.getString(profileKey("saved_items"), "[]"))) }
+    var recent by remember(currentProfile) { mutableStateOf(readRecommendationList(prefs.getString(profileKey("recent_items"), "[]"))) }
+    var tvOverlay by remember { mutableStateOf<String?>(null) }
     val homeFocus = remember { FocusRequester() }
 
-    LaunchedEffect(favorites) { saveRecList(context, "saved_items", favorites) }
-    LaunchedEffect(recent) { saveRecList(context, "recent_items", recent) }
+    LaunchedEffect(favorites) { saveRecList(context, profileKey("saved_items"), favorites) }
+    LaunchedEffect(recent) { saveRecList(context, profileKey("recent_items"), recent) }
 
-    LaunchedEffect(selectedServerId) {
+    LaunchedEffect(selectedServerId, kidsMode) {
         recLoading = true
         recommendations = emptyList()
         val warmup = NaturalBdApi.warmupUrlFor(currentServer.categories.firstOrNull()?.url)
@@ -239,10 +240,11 @@ fun TvMBoxApp() {
         section = s
     }
 
-    BackHandler(enabled = playQueue.isNotEmpty() || webPageUrl != null || folderStack.isNotEmpty() || section != TvSection.HOME) {
+    BackHandler(enabled = playQueue.isNotEmpty() || webPageUrl != null || tvOverlay != null || folderStack.isNotEmpty() || section != TvSection.HOME) {
         when {
             playQueue.isNotEmpty() -> playQueue = emptyList()
             webPageUrl != null -> webPageUrl = null
+            tvOverlay != null -> tvOverlay = null
             folderStack.isNotEmpty() -> folderStack = folderStack.dropLast(1)
             else -> section = TvSection.HOME
         }
@@ -256,6 +258,8 @@ fun TvMBoxApp() {
                 webPageUrl!!,
                 onPlayMedia = { media, ref -> play(listOf(PlayItem("Stream", media, ref)), 0, null) }
             ) { webPageUrl = null }
+
+            tvOverlay == "DOWNLOADED" -> DownloadedScreen(onBack = { tvOverlay = null }, onPlay = { q, i -> play(q, i, null) })
 
             else -> Row(Modifier.fillMaxSize()) {
                 TvSidebar(
@@ -307,9 +311,10 @@ fun TvMBoxApp() {
 
                         section == TvSection.DOWNLOADS -> DownloadQueueScreen(onBack = { section = TvSection.HOME })
 
-                        section == TvSection.SETTINGS -> SettingsScreen(
+                        section == TvSection.SETTINGS -> ProSettingsScreen(
                             onBack = { section = TvSection.HOME },
-                            onOpenDownloads = { section = TvSection.DOWNLOADS }
+                            onOpenDownloads = { section = TvSection.DOWNLOADS },
+                            onOpenDownloaded = { tvOverlay = "DOWNLOADED" }
                         )
 
                         else -> TvHomeScreen(
@@ -574,9 +579,11 @@ private fun TvHomeScreen(
                                 Box(Modifier.size(46.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
                                     Icon(Icons.Filled.PlayArrow, null, tint = Color.White)
                                 }
+                                ResumeProgressBar(r.url, Modifier.align(Alignment.BottomStart))
                             }
                             Spacer(Modifier.height(6.dp))
                             Text(r.title, color = TvText, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            ResumeRemainingText(r.url)
                         }
                     }
                 }
@@ -674,6 +681,7 @@ private fun TvSearchScreen(onOpen: (SearchHit) -> Unit, onPlay: (SearchHit) -> U
     var loading by remember { mutableStateOf(false) }
     var filter by remember { mutableStateOf("All") }
     var filterMenu by remember { mutableStateOf(false) }
+    var allServers by remember { mutableStateOf(false) }
     val fieldFocus = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
@@ -686,10 +694,10 @@ private fun TvSearchScreen(onOpen: (SearchHit) -> Unit, onPlay: (SearchHit) -> U
             submitted = query.trim()
         }
     }
-    LaunchedEffect(submitted) {
+    LaunchedEffect(submitted, allServers) {
         if (submitted.isNotBlank()) {
             loading = true
-            results = try { searchAllCategories(submitted) } catch (_: Exception) { emptyList() }
+            results = try { searchAllCategories(submitted, searchScope(allServers)) } catch (_: Exception) { emptyList() }
             loading = false
         }
     }
@@ -740,6 +748,7 @@ private fun TvSearchScreen(onOpen: (SearchHit) -> Unit, onPlay: (SearchHit) -> U
                         }
                     )
                 }
+                TvChip(if (allServers) "🌐 সব সার্ভার" else "📍 এই সার্ভার", selected = allServers) { allServers = !allServers }
                 Box {
                     TvChip("Filters: $filter", leading = { Icon(Icons.Filled.Tune, null, tint = Color.White, modifier = Modifier.size(18.dp)) }) { filterMenu = true }
                     DropdownMenu(expanded = filterMenu, onDismissRequest = { filterMenu = false }, modifier = Modifier.background(TvCard)) {
@@ -784,6 +793,7 @@ private fun TvSearchScreen(onOpen: (SearchHit) -> Unit, onPlay: (SearchHit) -> U
 /* ---------------- EXPLORE / SERVERS ---------------- */
 @Composable
 private fun TvExploreScreen(onCategory: (Category) -> Unit, onServer: (MediaServer) -> Unit, serversFirst: Boolean = false) {
+    LaunchedEffect(Unit) { if (ServerStatus.status.isEmpty()) ServerStatus.checkAll() }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(230.dp),
         modifier = Modifier.fillMaxSize().padding(end = 18.dp),
@@ -810,7 +820,10 @@ private fun TvExploreScreen(onCategory: (Category) -> Unit, onServer: (MediaServ
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(s.name, color = TvText, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${s.categories.size} ক্যাটাগরি", color = TvMuted, fontSize = 12.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${s.categories.size} ক্যাটাগরি   ", color = TvMuted, fontSize = 12.sp)
+                        ServerStatusDot(s.id)
+                    }
                 }
                 if (s.id == selectedServerId) Text("✓", color = TvAccent, fontSize = 20.sp, fontWeight = FontWeight.Black)
             }
@@ -925,7 +938,8 @@ private fun TvFolderScreen(
                             color = TvMuted,
                             fontSize = 14.sp
                         )
-                        Spacer(Modifier.height(22.dp))
+                        TmdbInfoBlock(location.title, videos.size > 1 || looksLikeSeries(location.title), tv = true)
+                        Spacer(Modifier.height(16.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(
                                 Modifier

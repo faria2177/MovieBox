@@ -93,14 +93,14 @@ import org.json.JSONObject
    ANDROID TV / বড় স্ক্রিন UI — বাম পাশে সাইডবার, পোস্টার গ্রিড, ডি-প্যাড ফোকাস
    ============================================================================ */
 
-private val TvBg = Color(0xFF0D0A12)
-private val TvBg2 = Color(0xFF1A0F1C)
-private val TvPanel = Color(0xFF15111C)
-private val TvCard = Color(0xFF1E1826)
-private val TvAccent = Color(0xFFFF2E93)
-private val TvAccent2 = Color(0xFFB026FF)
-private val TvText = Color(0xFFF4F1F8)
-private val TvMuted = Color(0xFF9C94AA)
+internal val TvBg = Color(0xFF0D0A12)
+internal val TvBg2 = Color(0xFF1A0F1C)
+internal val TvPanel = Color(0xFF15111C)
+internal val TvCard = Color(0xFF1E1826)
+internal val TvAccent = Color(0xFFFF2E93)
+internal val TvAccent2 = Color(0xFFB026FF)
+internal val TvText = Color(0xFFF4F1F8)
+internal val TvMuted = Color(0xFF9C94AA)
 
 private enum class TvSection(val label: String, val icon: ImageVector) {
     HOME("Home", Icons.Filled.Home),
@@ -116,7 +116,7 @@ private enum class TvSection(val label: String, val icon: ImageVector) {
 }
 
 /** ফোকাস হলে বড় হয় + গোলাপি বর্ডার (রিমোট দিয়ে চলার জন্য) */
-private fun Modifier.tvClickable(
+internal fun Modifier.tvClickable(
     shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(12.dp),
     focusScale: Float = 1.05f,
     onClick: () -> Unit
@@ -131,20 +131,20 @@ private fun Modifier.tvClickable(
         .clickable(interactionSource = interaction, indication = null, onClick = onClick)
 }
 
-private val yearRegex = Regex("(19|20)\\d{2}")
+internal val yearRegex = Regex("(19|20)\\d{2}")
 
-private fun displayTitle(name: String): String =
+internal fun displayTitle(name: String): String =
     name.replace(Regex("[\\[(]\\s*(19|20)\\d{2}\\s*[)\\]]"), "").replace(Regex("\\s{2,}"), " ").trim().ifBlank { name }
 
-private fun yearOf(name: String): String = yearRegex.findAll(name).lastOrNull()?.value.orEmpty()
+internal fun yearOf(name: String): String = yearRegex.findAll(name).lastOrNull()?.value.orEmpty()
 
-private fun looksLikeSeries(vararg texts: String): Boolean = texts.any {
+internal fun looksLikeSeries(vararg texts: String): Boolean = texts.any {
     val t = it.lowercase()
     t.contains("series") || t.contains("tv") || t.contains("show") || t.contains("drama") || t.contains("anime") ||
         t.contains("season") || t.contains("/tv/") || t.contains("/series/")
 }
 
-private fun saveRecList(context: Context, key: String, list: List<Recommendation>) {
+internal fun saveRecList(context: Context, key: String, list: List<Recommendation>) {
     val array = JSONArray()
     list.forEach { item ->
         array.put(
@@ -313,6 +313,11 @@ fun TvMBoxApp() {
                         )
 
                         else -> TvHomeScreen(
+                            isFavorite = { r -> favorites.any { it.url == r.url } },
+                            onToggleList = { r ->
+                                favorites = if (favorites.any { it.url == r.url }) favorites.filterNot { it.url == r.url }
+                                else favorites + r.copy(subtitle = "Saved Item")
+                            },
                             recommendations = recommendations,
                             loading = recLoading,
                             recent = recent,
@@ -441,7 +446,7 @@ private fun TvSideRow(
 
 /* ---------------- পোস্টার কার্ড (ছবির মতো: পোস্টার, নিচে TYPE + বছর, নাম) ---------------- */
 @Composable
-private fun TvPosterCard(
+internal fun TvPosterCard(
     title: String,
     url: String,
     poster: String?,
@@ -492,7 +497,7 @@ private fun TvHeader(title: String, subtitle: String? = null) {
 }
 
 @Composable
-private fun TvSectionTitle(text: String) {
+internal fun TvSectionTitle(text: String) {
     Row(Modifier.padding(start = 8.dp, top = 18.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(4.dp).height(20.dp).clip(RoundedCornerShape(2.dp)).background(TvAccent))
         Spacer(Modifier.width(10.dp))
@@ -501,7 +506,7 @@ private fun TvSectionTitle(text: String) {
 }
 
 @Composable
-private fun TvChip(label: String, selected: Boolean = false, leading: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
+internal fun TvChip(label: String, selected: Boolean = false, leading: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     Row(
         Modifier
             .tvClickable(RoundedCornerShape(22.dp), 1.06f, onClick)
@@ -517,6 +522,8 @@ private fun TvChip(label: String, selected: Boolean = false, leading: (@Composab
 /* ---------------- HOME ---------------- */
 @Composable
 private fun TvHomeScreen(
+    isFavorite: (Recommendation) -> Boolean,
+    onToggleList: (Recommendation) -> Unit,
     recommendations: List<Recommendation>,
     loading: Boolean,
     recent: List<Recommendation>,
@@ -526,9 +533,24 @@ private fun TvHomeScreen(
     onServer: (MediaServer) -> Unit
 ) {
     LazyColumn(Modifier.fillMaxSize().padding(end = 18.dp), contentPadding = PaddingValues(bottom = 40.dp)) {
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { TvHeader("Home", "সার্ভার: ${currentServer.name}") }
+        if (recommendations.isNotEmpty()) {
+            item {
+                Box(Modifier.padding(top = 12.dp).clip(RoundedCornerShape(20.dp))) {
+                    ProHero(
+                        items = recommendations.take(6),
+                        height = 380.dp,
+                        isFavorite = isFavorite,
+                        onPlay = onOpen,
+                        onToggleList = onToggleList,
+                        tv = true
+                    )
+                }
+            }
+        } else {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { TvHeader("Home", "সার্ভার: ${currentServer.name}") }
+                }
             }
         }
         item {
@@ -599,7 +621,7 @@ private fun TvHomeScreen(
     }
 }
 
-private val rowCache = mutableStateMapOf<String, List<MediaEntry>>()
+internal val rowCache = mutableStateMapOf<String, List<MediaEntry>>()
 
 @Composable
 private fun TvCategoryRow(cat: Category, onCategory: (Category) -> Unit, onOpen: (Recommendation) -> Unit) {

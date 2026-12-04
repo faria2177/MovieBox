@@ -1,0 +1,1015 @@
+package com.mboxpro.app
+
+import android.content.Context
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+
+/* ============================================================================
+   PRO UI (ফোন) — গাঢ় থিম, Featured স্লাইডার, পোস্টার সারি, আধুনিক ডিটেইল পেজ
+   ============================================================================ */
+
+private enum class MTab(val label: String, val icon: ImageVector) {
+    HOME("Home", Icons.Filled.Home),
+    SEARCH("Search", Icons.Filled.Search),
+    EXPLORE("Explore", Icons.Filled.Explore),
+    WATCHLIST("My List", Icons.Filled.Bookmark),
+    MORE("More", Icons.Filled.Menu)
+}
+
+/** পোস্টার URL খোঁজা: দেওয়া থাকলে সেটা, নইলে API hint / ক্যাশ / ফোল্ডার থেকে */
+@Composable
+internal fun rememberPosterFor(url: String, given: String?): String? {
+    val context = LocalContext.current
+    var img by remember(url, given) {
+        mutableStateOf(given?.takeIf { it.isNotBlank() } ?: apiPosterHint(url) ?: InternalStorageStore.getMappedPoster(context, url))
+    }
+    LaunchedEffect(url, given) {
+        if (img == null) img = try { InternalStorageStore.getOrFetchFolderPoster(context, url) } catch (_: Exception) { null }
+    }
+    return img
+}
+
+/* ---------------- Featured স্লাইডার (ফোন ও TV দুটোতেই) ---------------- */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun ProHero(
+    items: List<Recommendation>,
+    height: Dp,
+    isFavorite: (Recommendation) -> Boolean,
+    onPlay: (Recommendation) -> Unit,
+    onToggleList: (Recommendation) -> Unit,
+    tv: Boolean = false
+) {
+    if (items.isEmpty()) return
+    val pager = rememberPagerState(pageCount = { items.size })
+    LaunchedEffect(items.size) {
+        while (items.size > 1) {
+            delay(6000)
+            if (!pager.isScrollInProgress) pager.animateScrollToPage((pager.currentPage + 1) % items.size)
+        }
+    }
+    Box(Modifier.fillMaxWidth().height(height)) {
+        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
+            val item = items[page]
+            val poster = rememberPosterFor(item.url, item.poster)
+            Box(Modifier.fillMaxSize()) {
+                if (poster != null) {
+                    NetworkPoster(poster, Modifier.fillMaxSize())
+                } else {
+                    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(TvAccent2, TvAccent, TvBg))))
+                }
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            0.45f to TvBg.copy(alpha = 0.25f),
+                            0.8f to TvBg.copy(alpha = 0.85f),
+                            1f to TvBg
+                        )
+                    )
+                )
+                if (tv) {
+                    Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(TvBg.copy(alpha = 0.9f), Color.Transparent))))
+                }
+                Column(
+                    Modifier
+                        .align(if (tv) Alignment.BottomStart else Alignment.BottomCenter)
+                        .padding(start = 20.dp, end = 20.dp, bottom = 34.dp)
+                        .then(if (tv) Modifier.width(560.dp) else Modifier.fillMaxWidth()),
+                    horizontalAlignment = if (tv) Alignment.Start else Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        "FEATURED  •  ${item.subtitle.uppercase()}",
+                        color = TvAccent,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        displayTitle(item.title),
+                        color = Color.White,
+                        fontSize = if (tv) 38.sp else 26.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    val year = yearOf(item.title)
+                    if (year.isNotBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text("$year  •  ${if (looksLikeSeries(item.subtitle, item.url)) "Series" else "Movie"}  •  HD", color = TvMuted, fontSize = 13.sp)
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(
+                            Modifier
+                                .tvClickable(RoundedCornerShape(26.dp)) { onPlay(item) }
+                                .background(Color.White)
+                                .padding(horizontal = 26.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Filled.PlayArrow, null, tint = Color.Black)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Play", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        }
+                        val fav = isFavorite(item)
+                        Row(
+                            Modifier
+                                .tvClickable(RoundedCornerShape(26.dp)) { onToggleList(item) }
+                                .background(Color.White.copy(alpha = 0.18f))
+                                .padding(horizontal = 20.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(if (fav) Icons.Filled.Check else Icons.Filled.Add, null, tint = Color.White)
+                            Spacer(Modifier.width(6.dp))
+                            Text("My List", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        }
+                    }
+                }
+            }
+        }
+        Row(
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            items.indices.forEach { i ->
+                Box(
+                    Modifier
+                        .height(5.dp)
+                        .width(if (i == pager.currentPage) 18.dp else 5.dp)
+                        .clip(CircleShape)
+                        .background(if (i == pager.currentPage) TvAccent else Color.White.copy(alpha = 0.35f))
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun MobileProApp() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("mboxpro_settings", Context.MODE_PRIVATE) }
+
+    var tab by remember { mutableStateOf(MTab.HOME) }
+    var folderStack by remember { mutableStateOf(emptyList<FolderLocation>()) }
+    var playQueue by remember { mutableStateOf(emptyList<PlayItem>()) }
+    var playIndex by remember { mutableStateOf(0) }
+    var webPageUrl by remember { mutableStateOf<String?>(null) }
+    var siteWarmupUrl by remember { mutableStateOf<String?>(null) }
+    var recommendations by remember { mutableStateOf(emptyList<Recommendation>()) }
+    var recLoading by remember { mutableStateOf(true) }
+    var favorites by remember { mutableStateOf(readRecommendationList(prefs.getString("saved_items", "[]"))) }
+    var recent by remember { mutableStateOf(readRecommendationList(prefs.getString("recent_items", "[]"))) }
+    var overlay by remember { mutableStateOf<String?>(null) } // SETTINGS / DOWNLOADS
+    var serverPicker by remember { mutableStateOf(false) }
+
+    LaunchedEffect(favorites) { saveRecList(context, "saved_items", favorites) }
+    LaunchedEffect(recent) { saveRecList(context, "recent_items", recent) }
+
+    LaunchedEffect(selectedServerId) {
+        recLoading = true
+        recommendations = emptyList()
+        val warmup = NaturalBdApi.warmupUrlFor(currentServer.categories.firstOrNull()?.url)
+        if (warmup != null) {
+            siteWarmupUrl = warmup
+            withTimeoutOrNull(15_000) { snapshotFlow { siteWarmupUrl }.first { it == null } }
+            siteWarmupUrl = null
+        }
+        recommendations = loadRecommendations()
+        recLoading = false
+    }
+
+    fun openFolder(title: String, url: String, poster: String? = null, fresh: Boolean = false) {
+        if (isWebOnlySite(url)) { webPageUrl = url; return }
+        if (NaturalBdApi.isTitlePage(url)) { webPageUrl = NaturalBdApi.webUrlFor(url); return }
+        val loc = FolderLocation(title, url, poster ?: apiPosterHint(url) ?: InternalStorageStore.getMappedPoster(context, url))
+        folderStack = if (fresh) listOf(loc) else folderStack + loc
+    }
+
+    fun play(queue: List<PlayItem>, index: Int, poster: String?) {
+        if (queue.isEmpty()) return
+        val item = queue[index.coerceIn(0, queue.lastIndex)]
+        recent = (listOf(Recommendation(item.title, item.url, poster, "Continue Watching")) + recent).distinctBy { it.url }.take(20)
+        playQueue = queue
+        playIndex = index
+    }
+
+    fun toggleFav(r: Recommendation) {
+        favorites = if (favorites.any { it.url == r.url }) favorites.filterNot { it.url == r.url } else favorites + r.copy(subtitle = "Saved Item")
+    }
+
+    fun switchServer(server: MediaServer) {
+        serverPicker = false
+        if (server.id == selectedServerId) return
+        selectedServerId = server.id
+        prefs.edit().putString("selected_server", server.id).apply()
+        folderStack = emptyList()
+        tab = MTab.HOME
+        Toast.makeText(context, "সার্ভার: ${server.name}", Toast.LENGTH_SHORT).show()
+    }
+
+    BackHandler(enabled = playQueue.isNotEmpty() || webPageUrl != null || overlay != null || serverPicker || folderStack.isNotEmpty() || tab != MTab.HOME) {
+        when {
+            playQueue.isNotEmpty() -> playQueue = emptyList()
+            webPageUrl != null -> webPageUrl = null
+            serverPicker -> serverPicker = false
+            overlay != null -> overlay = null
+            folderStack.isNotEmpty() -> folderStack = folderStack.dropLast(1)
+            else -> tab = MTab.HOME
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(TvBg)) {
+        when {
+            playQueue.isNotEmpty() -> MxPlayerScreen(playQueue, playIndex) { playQueue = emptyList() }
+
+            webPageUrl != null -> SiteWebScreen(
+                webPageUrl!!,
+                onPlayMedia = { media, ref -> play(listOf(PlayItem("Stream", media, ref)), 0, null) }
+            ) { webPageUrl = null }
+
+            overlay == "SETTINGS" -> Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().appSurfaceBackground()) {
+                SettingsScreen(onBack = { overlay = null }, onOpenDownloads = { overlay = "DOWNLOADS" })
+            }
+
+            overlay == "DOWNLOADS" -> Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().appSurfaceBackground()) {
+                DownloadQueueScreen(onBack = { overlay = null })
+            }
+
+            folderStack.isNotEmpty() -> {
+                val loc = folderStack.last()
+                MobileDetailScreen(
+                    location = loc,
+                    isFavorite = favorites.any { it.url == loc.url },
+                    onBack = { folderStack = folderStack.dropLast(1) },
+                    onToggleFavorite = { toggleFav(Recommendation(loc.title, loc.url, loc.poster, "Saved Item")) },
+                    onOpenFolder = { e -> openFolder(e.name, e.url, apiPosterHint(e.url)) },
+                    onPlay = { q, i, p -> play(q, i, p) },
+                    onPosterFound = { url, p ->
+                        if (folderStack.lastOrNull()?.url == url && folderStack.last().poster == null) {
+                            folderStack = folderStack.dropLast(1) + folderStack.last().copy(poster = p)
+                        }
+                    }
+                )
+            }
+
+            else -> Box(Modifier.fillMaxSize()) {
+                when (tab) {
+                    MTab.HOME -> MobileHome(
+                        recommendations = recommendations,
+                        loading = recLoading,
+                        recent = recent,
+                        isFavorite = { r -> favorites.any { it.url == r.url } },
+                        onToggleList = { toggleFav(it) },
+                        onOpen = { openFolder(it.title, it.url, it.poster, fresh = true) },
+                        onResume = { play(listOf(PlayItem(it.title, it.url)), 0, it.poster) },
+                        onCategory = { openFolder(it.name, it.url, fresh = true) },
+                        onServerClick = { serverPicker = true },
+                        onSearch = { tab = MTab.SEARCH },
+                        onDownloads = { overlay = "DOWNLOADS" }
+                    )
+                    MTab.SEARCH -> MobileSearch(
+                        onOpen = { openFolder(it.title, it.url, it.poster, fresh = true) },
+                        onPlay = { play(listOf(PlayItem(it.title, it.url)), 0, it.poster) }
+                    )
+                    MTab.EXPLORE -> MobileExplore(onCategory = { openFolder(it.name, it.url, fresh = true) }, onServer = { switchServer(it) })
+                    MTab.WATCHLIST -> MobileGrid(
+                        title = "My List",
+                        items = favorites,
+                        empty = "এখনো কিছু যোগ করা হয়নি।\nকোনো মুভিতে + My List চাপুন।",
+                        onOpen = { openFolder(it.title, it.url, it.poster, fresh = true) }
+                    )
+                    MTab.MORE -> MobileMore(
+                        onSettings = { overlay = "SETTINGS" },
+                        onDownloads = { overlay = "DOWNLOADS" },
+                        onServers = { serverPicker = true },
+                        recentCount = recent.size,
+                        onClearRecent = { recent = emptyList() }
+                    )
+                }
+                MobileBottomBar(tab, Modifier.align(Alignment.BottomCenter)) { tab = it; folderStack = emptyList() }
+            }
+        }
+
+        if (serverPicker) {
+            ServerPickerSheet(onPick = { switchServer(it) }, onDismiss = { serverPicker = false })
+        }
+
+        siteWarmupUrl?.let { HiddenSiteWarmup(it) { siteWarmupUrl = null } }
+    }
+}
+
+/* ---------------- নিচের নেভিগেশন বার ---------------- */
+@Composable
+private fun MobileBottomBar(current: MTab, modifier: Modifier, onSelect: (MTab) -> Unit) {
+    Box(
+        modifier
+            .fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(Color.Transparent, TvBg.copy(alpha = 0.95f), TvBg)))
+            .navigationBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .background(TvPanel.copy(alpha = 0.96f))
+                .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(24.dp))
+                .padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            MTab.values().forEach { t ->
+                val sel = t == current
+                Column(
+                    Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { onSelect(t) }
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (sel) TvAccent.copy(alpha = 0.18f) else Color.Transparent)
+                            .padding(horizontal = 14.dp, vertical = 4.dp)
+                    ) {
+                        Icon(t.icon, t.label, tint = if (sel) TvAccent else TvMuted, modifier = Modifier.size(22.dp))
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    Text(t.label, color = if (sel) Color.White else TvMuted, fontSize = 11.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium)
+                }
+            }
+        }
+    }
+}
+
+/* ---------------- HOME ---------------- */
+@Composable
+private fun MobileHome(
+    recommendations: List<Recommendation>,
+    loading: Boolean,
+    recent: List<Recommendation>,
+    isFavorite: (Recommendation) -> Boolean,
+    onToggleList: (Recommendation) -> Unit,
+    onOpen: (Recommendation) -> Unit,
+    onResume: (Recommendation) -> Unit,
+    onCategory: (Category) -> Unit,
+    onServerClick: () -> Unit,
+    onSearch: () -> Unit,
+    onDownloads: () -> Unit
+) {
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 120.dp)) {
+            item {
+                if (recommendations.isNotEmpty()) {
+                    ProHero(
+                        items = recommendations.take(6),
+                        height = 470.dp,
+                        isFavorite = isFavorite,
+                        onPlay = onOpen,
+                        onToggleList = onToggleList
+                    )
+                } else {
+                    Box(Modifier.fillMaxWidth().height(300.dp).statusBarsPadding(), contentAlignment = Alignment.Center) {
+                        if (loading) CircularProgressIndicator(color = TvAccent)
+                        else Text("কিছু পাওয়া যায়নি — অন্য সার্ভার বেছে দেখুন", color = TvMuted)
+                    }
+                }
+            }
+            if (recent.isNotEmpty()) {
+                item { MRowTitle("Continue Watching") }
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
+                        items(recent.take(15)) { r ->
+                            Column(Modifier.width(200.dp).clickable { onResume(r) }) {
+                                Box(Modifier.fillMaxWidth().height(112.dp).clip(RoundedCornerShape(12.dp)).background(TvCard), contentAlignment = Alignment.Center) {
+                                    if (r.poster != null) NetworkPoster(r.poster, Modifier.fillMaxSize())
+                                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f)))
+                                    Box(Modifier.size(40.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f)).border(1.5.dp, Color.White, CircleShape), contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Filled.PlayArrow, null, tint = Color.White)
+                                    }
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Text(r.title, color = TvText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            }
+            if (recommendations.size > 6) {
+                item { MRowTitle("Latest Updates") }
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
+                        items(recommendations.drop(6).take(40)) { r ->
+                            TvPosterCard(r.title, r.url, r.poster, if (looksLikeSeries(r.subtitle, r.url)) "SERIES" else "MOVIE", Modifier.width(118.dp)) { onOpen(r) }
+                        }
+                    }
+                }
+            }
+            categories.filterNot { isWebOnlySite(it.url) }.forEach { cat ->
+                item(key = cat.url) { MobileCategoryRow(cat, onCategory, onOpen) }
+            }
+            categories.filter { isWebOnlySite(it.url) }.takeIf { it.isNotEmpty() }?.let { web ->
+                item { MRowTitle("Web") }
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
+                        items(web) { c -> TvChip(c.name) { onCategory(c) } }
+                    }
+                }
+            }
+        }
+
+        // উপরের ভাসমান বার
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(TvBg.copy(alpha = 0.85f), Color.Transparent)))
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("MBox", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+            Text(" Pro", color = TvAccent, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.weight(1f))
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(20.dp))
+                    .clickable { onServerClick() }
+                    .padding(start = 4.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ServerLogo(currentServer, 26.dp)
+                Spacer(Modifier.width(6.dp))
+                Text(currentServer.name, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(78.dp))
+                Icon(Icons.Filled.KeyboardArrowDown, null, tint = Color.White, modifier = Modifier.size(18.dp))
+            }
+            Spacer(Modifier.width(8.dp))
+            MRoundIcon(Icons.Filled.Download) { onDownloads() }
+            Spacer(Modifier.width(8.dp))
+            MRoundIcon(Icons.Filled.Search) { onSearch() }
+        }
+    }
+}
+
+@Composable
+private fun MRoundIcon(icon: ImageVector, onClick: () -> Unit) {
+    Box(
+        Modifier.size(38.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(20.dp)) }
+}
+
+@Composable
+private fun MRowTitle(text: String, action: String? = null, onAction: (() -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, top = 22.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(4.dp).height(18.dp).clip(RoundedCornerShape(2.dp)).background(TvAccent))
+        Spacer(Modifier.width(8.dp))
+        Text(text, color = TvText, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (action != null && onAction != null) {
+            Row(Modifier.clip(RoundedCornerShape(8.dp)).clickable { onAction() }.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(action, color = TvAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Icon(Icons.Filled.ChevronRight, null, tint = TvAccent, modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun MobileCategoryRow(cat: Category, onCategory: (Category) -> Unit, onOpen: (Recommendation) -> Unit) {
+    val cached = rowCache[cat.url]
+    LaunchedEffect(cat.url) {
+        if (rowCache[cat.url] == null) {
+            rowCache[cat.url] = scanFolder(cat.url, 15000).getOrNull().orEmpty()
+                .filter { (it.isFolder || it.isVideo) && !it.name.startsWith("»") }
+                .sortedByDescending { it.sourceOrder }
+                .take(20)
+        }
+    }
+    Column {
+        MRowTitle(cat.name, "See all") { onCategory(cat) }
+        when {
+            cached == null -> Row(Modifier.padding(start = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                repeat(3) { Box(Modifier.width(118.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp)).background(TvCard)) }
+            }
+            cached.isEmpty() -> Text("কিছু পাওয়া যায়নি", color = TvMuted, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp))
+            else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
+                items(cached) { e ->
+                    TvPosterCard(e.name, e.url, null, if (looksLikeSeries(cat.name)) "SERIES" else "MOVIE", Modifier.width(118.dp)) {
+                        onOpen(Recommendation(e.name, e.url, apiPosterHint(e.url), cat.name))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/* ---------------- SEARCH ---------------- */
+@Composable
+private fun MobileSearch(onOpen: (SearchHit) -> Unit, onPlay: (SearchHit) -> Unit) {
+    var query by remember { mutableStateOf("") }
+    var submitted by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf(emptyList<SearchHit>()) }
+    var loading by remember { mutableStateOf(false) }
+    var filter by remember { mutableStateOf("All") }
+
+    LaunchedEffect(query) {
+        if (query.trim().length >= 2) {
+            delay(650)
+            submitted = query.trim()
+        }
+    }
+    LaunchedEffect(submitted) {
+        if (submitted.isNotBlank()) {
+            loading = true
+            results = try { searchAllCategories(submitted) } catch (_: Exception) { emptyList() }
+            loading = false
+        }
+    }
+    val shown = results.filter {
+        when (filter) {
+            "Movies" -> !looksLikeSeries(it.subtitle, it.url)
+            "Series" -> looksLikeSeries(it.subtitle, it.url)
+            else -> true
+        }
+    }
+
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(108.dp),
+        modifier = Modifier.fillMaxSize().statusBarsPadding(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 120.dp)
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Column {
+                Text("Search", color = TvText, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+                Text("সার্ভার: ${currentServer.name}", color = TvMuted, fontSize = 13.sp)
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(TvCard)
+                        .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 14.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Filled.Search, null, tint = TvMuted, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(10.dp))
+                    BasicTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        singleLine = true,
+                        textStyle = TextStyle(color = TvText, fontSize = 16.sp),
+                        cursorBrush = SolidColor(TvAccent),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { submitted = query.trim() }),
+                        modifier = Modifier.weight(1f),
+                        decorationBox = { inner ->
+                            if (query.isEmpty()) Text("মুভি, সিরিজ খুঁজুন…", color = TvMuted, fontSize = 16.sp)
+                            inner()
+                        }
+                    )
+                    if (query.isNotEmpty()) {
+                        Icon(Icons.Filled.Close, null, tint = TvMuted, modifier = Modifier.size(20.dp).clickable { query = ""; submitted = ""; results = emptyList() })
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("All", "Movies", "Series").forEach { f -> TvChip(f, selected = filter == f) { filter = f } }
+                }
+                Spacer(Modifier.height(6.dp))
+                if (loading) {
+                    Row(Modifier.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(color = TvAccent, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text("খোঁজা হচ্ছে…", color = TvMuted)
+                    }
+                } else if (submitted.isNotBlank()) {
+                    Text("“$submitted” — ${shown.size}টি ফলাফল", color = TvText, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 10.dp))
+                }
+            }
+        }
+        items(shown, key = { it.url }) { hit ->
+            TvPosterCard(
+                hit.title,
+                hit.url,
+                hit.poster,
+                if (hit.isVideo) "VIDEO" else if (looksLikeSeries(hit.subtitle, hit.url)) "SERIES" else "MOVIE"
+            ) { if (hit.isVideo) onPlay(hit) else onOpen(hit) }
+        }
+    }
+}
+
+/* ---------------- EXPLORE ---------------- */
+@Composable
+private fun MobileExplore(onCategory: (Category) -> Unit, onServer: (MediaServer) -> Unit) {
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
+        modifier = Modifier.fillMaxSize().statusBarsPadding(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 120.dp)
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Column {
+                Text("Explore", color = TvText, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+                Text("${currentServer.name} — সব ক্যাটাগরি", color = TvMuted, fontSize = 13.sp)
+            }
+        }
+        items(categories, key = { "c" + it.url }) { c ->
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(92.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Brush.linearGradient(listOf(TvAccent.copy(alpha = 0.55f), TvAccent2.copy(alpha = 0.35f), TvCard)))
+                    .clickable { onCategory(c) }
+                    .padding(14.dp),
+                contentAlignment = Alignment.BottomStart
+            ) {
+                Icon(if (looksLikeSeries(c.name)) Icons.Filled.Tv else Icons.Filled.Movie, null, tint = Color.White.copy(alpha = 0.3f), modifier = Modifier.align(Alignment.TopEnd).size(26.dp))
+                Text(c.name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Text("সার্ভার", color = TvText, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp))
+        }
+        items(servers, key = { "s" + it.id }, span = { GridItemSpan(maxLineSpan) }) { s -> ServerRow(s) { onServer(s) } }
+    }
+}
+
+@Composable
+private fun ServerRow(s: MediaServer, onClick: () -> Unit) {
+    val active = s.id == selectedServerId
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (active) TvAccent.copy(alpha = 0.2f) else TvCard)
+            .border(1.dp, if (active) TvAccent else Color.Transparent, RoundedCornerShape(14.dp))
+            .clickable { onClick() }
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        ServerLogo(s, 40.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(s.name, color = TvText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text("${s.categories.size} ক্যাটাগরি", color = TvMuted, fontSize = 12.sp)
+        }
+        if (active) Icon(Icons.Filled.Check, null, tint = TvAccent)
+    }
+}
+
+@Composable
+private fun ServerPickerSheet(onPick: (MediaServer) -> Unit, onDismiss: () -> Unit) {
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).clickable { onDismiss() }) {
+        Column(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                .background(TvPanel)
+                .clickable(enabled = false) {}
+                .navigationBarsPadding()
+                .padding(16.dp)
+        ) {
+            Box(Modifier.align(Alignment.CenterHorizontally).width(40.dp).height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f)))
+            Spacer(Modifier.height(12.dp))
+            Text("সার্ভার বেছে নিন", color = TvText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(12.dp))
+            LazyColumn(Modifier.height(460.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(servers) { s -> ServerRow(s) { onPick(s) } }
+            }
+        }
+    }
+}
+
+/* ---------------- MY LIST ---------------- */
+@Composable
+private fun MobileGrid(title: String, items: List<Recommendation>, empty: String, onOpen: (Recommendation) -> Unit) {
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(108.dp),
+        modifier = Modifier.fillMaxSize().statusBarsPadding(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 120.dp)
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }) { Text(title, color = TvText, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold) }
+        if (items.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+            Text(empty, color = TvMuted, fontSize = 14.sp, modifier = Modifier.padding(top = 30.dp))
+        }
+        items(items, key = { it.url }) { r ->
+            TvPosterCard(r.title, r.url, r.poster, if (looksLikeSeries(r.subtitle, r.url)) "SERIES" else "MOVIE") { onOpen(r) }
+        }
+    }
+}
+
+/* ---------------- MORE ---------------- */
+@Composable
+private fun MobileMore(onSettings: () -> Unit, onDownloads: () -> Unit, onServers: () -> Unit, recentCount: Int, onClearRecent: () -> Unit) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().padding(16.dp)) {
+        Text("More", color = TvText, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+        Spacer(Modifier.height(18.dp))
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                .background(Brush.linearGradient(listOf(TvAccent, TvAccent2))).padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ServerLogo(currentServer, 46.dp)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text("বর্তমান সার্ভার", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
+                Text(currentServer.name, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            }
+            Text("বদলান", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.2f)).clickable { onServers() }.padding(horizontal = 14.dp, vertical = 8.dp))
+        }
+        Spacer(Modifier.height(18.dp))
+        MoreRow(Icons.Filled.Download, "Downloads", "ডাউনলোড তালিকা ও অগ্রগতি", onDownloads)
+        MoreRow(Icons.Filled.Settings, "Settings", "ডাউনলোড ও অন্যান্য সেটিংস", onSettings)
+        MoreRow(Icons.Filled.Close, "Continue Watching মুছুন", "$recentCount টি আইটেম", onClearRecent)
+        MoreRow(Icons.Filled.Info, "MBox Pro", "সংস্করণ ${BuildConfigInfo.versionName}") {}
+    }
+}
+
+@Composable
+private fun MoreRow(icon: ImageVector, title: String, sub: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(RoundedCornerShape(14.dp)).background(TvCard).clickable { onClick() }.padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(TvAccent.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = TvAccent, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = TvText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(sub, color = TvMuted, fontSize = 12.sp)
+        }
+        Icon(Icons.Filled.ChevronRight, null, tint = TvMuted)
+    }
+}
+
+internal object BuildConfigInfo {
+    var versionName: String = ""
+}
+
+/* ---------------- ডিটেইল পেজ ---------------- */
+@Composable
+private fun MobileDetailScreen(
+    location: FolderLocation,
+    isFavorite: Boolean,
+    onBack: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onOpenFolder: (MediaEntry) -> Unit,
+    onPlay: (List<PlayItem>, Int, String?) -> Unit,
+    onPosterFound: (String, String) -> Unit
+) {
+    val context = LocalContext.current
+    var entries by remember(location.url) { mutableStateOf(emptyList<MediaEntry>()) }
+    var loading by remember(location.url) { mutableStateOf(true) }
+    var error by remember(location.url) { mutableStateOf("") }
+
+    LaunchedEffect(location.url) {
+        loading = true
+        val result = scanFolder(location.url, 15000)
+        entries = result.getOrNull().orEmpty()
+        error = result.exceptionOrNull()?.localizedMessage.orEmpty()
+        loading = false
+        entries.firstOrNull { it.isImage }?.url?.let { p ->
+            InternalStorageStore.saveMappedPoster(context, location.url, p)
+            onPosterFound(location.url, p)
+        }
+    }
+
+    val videos = entries.filter { it.isVideo }
+    val folders = entries.filter { it.isFolder }.sortedWith(compareByDescending<MediaEntry> { !it.name.startsWith("»") }.thenByDescending { it.sourceOrder })
+    val poster = location.poster ?: entries.firstOrNull { it.isImage }?.url
+    val queue = videos.map { PlayItem(it.name, it.url) }
+    val isSeries = videos.size > 1 || looksLikeSeries(location.title)
+
+    Box(Modifier.fillMaxSize()) {
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(108.dp),
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(bottom = 40.dp)
+        ) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Box(Modifier.fillMaxWidth().height(420.dp)) {
+                    if (poster != null) NetworkPoster(poster, Modifier.fillMaxSize().blur(18.dp))
+                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to TvBg.copy(alpha = 0.35f), 0.7f to TvBg.copy(alpha = 0.85f), 1f to TvBg)))
+                    Column(
+                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(Modifier.width(150.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(14.dp)).background(TvCard).border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(14.dp))) {
+                            if (poster != null) NetworkPoster(poster, Modifier.fillMaxSize())
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Text(displayTitle(location.title), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            listOf(yearOf(location.title), if (isSeries) "Series" else "Movie", if (videos.size > 1) "${videos.size} এপিসোড" else "", currentServer.name)
+                                .filter { it.isNotBlank() }.joinToString("  •  "),
+                            color = TvMuted,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(Modifier.padding(horizontal = 16.dp)) {
+                    if (videos.isNotEmpty()) {
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                                .background(Brush.linearGradient(listOf(TvAccent, TvAccent2)))
+                                .clickable { onPlay(queue, 0, poster) }.padding(vertical = 14.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Filled.PlayArrow, null, tint = Color.White)
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (isSeries && videos.size > 1) "Play E1" else "Play", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        }
+                        Spacer(Modifier.height(10.dp))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        DetailAction(if (isFavorite) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder, if (isFavorite) "My List-এ আছে" else "My List", Modifier.weight(1f), onToggleFavorite)
+                        if (videos.isNotEmpty() && downloadsEnabled) {
+                            DetailAction(Icons.Filled.Download, if (videos.size > 1) "সব ডাউনলোড" else "Download", Modifier.weight(1f)) {
+                                videos.forEach { DownloadQueueManager.enqueue(context, it) }
+                                Toast.makeText(context, "${videos.size}টি ভিডিও ডাউনলোড তালিকায়", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (loading) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Box(Modifier.fillMaxWidth().padding(30.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = TvAccent) }
+                }
+            } else if (error.isNotBlank() && entries.isEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text("সমস্যা: $error", color = Color(0xFFFF8A9A), fontSize = 13.sp, modifier = Modifier.padding(16.dp))
+                }
+            } else if (entries.isEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) { Text("এখানে কিছু নেই", color = TvMuted, modifier = Modifier.padding(16.dp)) }
+            }
+
+            if (videos.size > 1 || (videos.size == 1 && folders.isEmpty())) {
+                item(span = { GridItemSpan(maxLineSpan) }) { MRowTitle(if (videos.size > 1) "এপিসোড (${videos.size})" else "ভিডিও ফাইল") }
+                videos.forEachIndexed { i, v ->
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "v" + v.url) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(TvCard)
+                                .clickable { onPlay(queue, i, poster) }
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(Modifier.size(38.dp).clip(CircleShape).background(TvAccent.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                                Text("${i + 1}", color = TvAccent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Text(v.name, color = TvText, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            if (downloadsEnabled) {
+                                Icon(
+                                    Icons.Filled.Download, "Download", tint = TvMuted,
+                                    modifier = Modifier.size(34.dp).clip(CircleShape).clickable {
+                                        DownloadQueueManager.enqueue(context, v)
+                                        Toast.makeText(context, "ডাউনলোড তালিকায় যোগ হয়েছে", Toast.LENGTH_SHORT).show()
+                                    }.padding(6.dp)
+                                )
+                            }
+                            Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(22.dp))
+                        }
+                    }
+                }
+            }
+
+            if (folders.isNotEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) { MRowTitle(if (videos.isEmpty()) "সব (${folders.count { !it.name.startsWith("»") }})" else "আরও") }
+                items(folders, key = { "f" + it.url }) { f ->
+                    Box(Modifier.padding(horizontal = 4.dp)) {
+                        TvPosterCard(f.name, f.url, null, if (looksLikeSeries(location.title, f.name)) "SERIES" else "MOVIE") { onOpenFolder(f) }
+                    }
+                }
+            }
+        }
+
+        // ভাসমান Back বাটন
+        Box(
+            Modifier
+                .statusBarsPadding()
+                .padding(12.dp)
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.5f))
+                .clickable { onBack() },
+            contentAlignment = Alignment.Center
+        ) { Icon(Icons.Filled.ArrowBack, "Back", tint = Color.White) }
+    }
+}
+
+@Composable
+private fun DetailAction(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
+    Row(
+        modifier.clip(RoundedCornerShape(12.dp)).background(TvCard).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+            .clickable { onClick() }.padding(vertical = 12.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, tint = Color.White, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    }
+}

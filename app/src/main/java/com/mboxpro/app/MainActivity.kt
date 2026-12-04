@@ -2417,12 +2417,13 @@ class MainActivity : ComponentActivity() {
         downloadOnlyMp4Mkv = prefs.getBoolean("download_only_mp4_mkv", false)
         selectedServerId = prefs.getString("selected_server", "dhakaflix") ?: "dhakaflix"
         DownloadQueueManager.ensureLoaded(this)
-        applySystemBarColors(appDarkMode, bgDark)
+        BuildConfigInfo.versionName = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (_: Exception) { "" }
+        applySystemBarColors(true, TvBg)
 
         setContent {
             MaterialTheme {
-                val isDark = appDarkMode
-                val currentBg = bgDark
+                val isDark = true
+                val currentBg = TvBg
                 SideEffect {
                     applySystemBarColors(isDark, currentBg)
                 }
@@ -2434,7 +2435,7 @@ class MainActivity : ComponentActivity() {
                 // Android TV বা ট্যাবলেটে সাইডবার UI, ফোনে আগের UI।
                 // একবারই ঠিক হয় — স্ক্রিন ঘোরালে (প্লেয়ার landscape করলে) আর বদলায় না।
                 val tvUi = remember { isTvDevice(ctx) || config.smallestScreenWidthDp >= 720 }
-                if (tvUi) TvMBoxApp() else MBoxProApp()
+                if (tvUi) TvMBoxApp() else MobileProApp()
             }
         }
     }

@@ -989,13 +989,53 @@ internal val servers = listOf(
         )
     ),
     MediaServer(
+        id = "fsplus",
+        name = "FS Plus",
+        shortLogo = "FS",
+        logoColor = Color(0xFF6D4C41),
+        categories = listOf(
+            Category("English Movies", "https://fs.plus.net.bd/Movies/English/"),
+            Category("Hindi Movies", "https://fs.plus.net.bd/Movies/Hindi/"),
+            Category("South Indian", "https://fs.plus.net.bd/Movies/South-Indian/"),
+            Category("Indian Bangla", "https://fs.plus.net.bd/Movies/Indian-Bangla/"),
+            Category("Asian Movies", "https://fs.plus.net.bd/Movies/Asian/"),
+            Category("Foreign Movies", "https://fs.plus.net.bd/Movies/Foreign/"),
+            Category("English TV Series", "https://fs.plus.net.bd/TV-Series/English/"),
+            Category("Korean TV Series", "https://fs.plus.net.bd/TV-Series/Korean/"),
+            Category("Indian Web Shows", "https://fs.plus.net.bd/TV-Series/Indian-Web-Shows/"),
+            Category("Anime Series", "https://fs.plus.net.bd/TV-Series/Japanese-Anime-Animated/"),
+            Category("Foreign TV Series", "https://fs.plus.net.bd/TV-Series/Foreign/")
+        )
+    ),
+    MediaServer(
+        id = "ctgmovies",
+        name = "CTG Movies",
+        shortLogo = "CM",
+        logoColor = Color(0xFFEF6C00),
+        categories = listOf(
+            Category("Movies", "https://ctgmovies.com/movies"),
+            Category("TV Shows", "https://ctgmovies.com/tv-shows"),
+            Category("🌐 ওয়েবসাইট", "https://ctgmovies.com/#web")
+        )
+    ),
+    MediaServer(
+        id = "flixhub",
+        name = "FlixHub",
+        shortLogo = "FX",
+        logoColor = Color(0xFFD81B60),
+        categories = listOf(
+            Category("FlixHub", "https://flixhub.net/")
+        )
+    ),
+    MediaServer(
         id = "ctghall",
         name = "CTGHALL",
         shortLogo = "CH",
         logoColor = Color(0xFFF57C00),
         categories = listOf(
             Category("Movies", "https://www.ctghall.com/movies"),
-            Category("TV Shows", "https://www.ctghall.com/tv-shows")
+            Category("TV Shows", "https://www.ctghall.com/tv-shows"),
+            Category("🌐 ওয়েবসাইট", "https://www.ctghall.com/#web")
         )
     ),
     MediaServer(
@@ -1400,7 +1440,8 @@ internal object CtgHallApi {
 
     fun handles(url: String): Boolean = try {
         val u = URL(url)
-        u.host.equals("ctghall.com", true) || u.host.endsWith(".ctghall.com", true)
+        (u.host.equals("ctghall.com", true) || u.host.endsWith(".ctghall.com", true) ||
+            u.host.equals("ctgmovies.com", true) || u.host.endsWith(".ctgmovies.com", true)) && !url.endsWith("#web")
     } catch (_: Exception) {
         false
     }
@@ -2093,7 +2134,7 @@ internal fun latestFreshnessScore(entry: MediaEntry, nestedMaxModified: Long = 0
    RECOMMENDATIONS LOADER (DEEP YEAR / ALPHA / SEASON SUBFOLDER SUPPORT + RETRY)
    ============================================================================ */
 /** এই সাইটগুলো পুরোটাই অ্যাপের ভেতরের ব্রাউজারে খোলে (নিজস্ব প্লেয়ার/লাইভ টিভি) */
-internal val webOnlyHosts = setOf("tv.bdiptv.net")
+internal val webOnlyHosts = setOf("tv.bdiptv.net", "flixhub.net", "www.flixhub.net")
 
 internal fun isWebOnlySite(url: String): Boolean = try {
     url.endsWith("#web") || URL(url).host.lowercase() in webOnlyHosts

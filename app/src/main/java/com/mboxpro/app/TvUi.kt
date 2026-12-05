@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.KeyboardDoubleArrowLeft
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowRight
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tune
@@ -111,6 +112,7 @@ private enum class TvSection(val label: String, val icon: ImageVector) {
     WATCHLIST("Watchlist", Icons.Filled.Bookmark),
     SURPRISE("Surprise Me", Icons.Filled.Casino),
     SERVERS("Servers", Icons.Filled.Dns),
+    REMOTE("Phone → TV", Icons.Filled.QrCode2),
     DOWNLOADS("Downloads", Icons.Filled.Download),
     SETTINGS("Settings", Icons.Filled.Settings)
 }
@@ -177,7 +179,8 @@ fun TvMBoxApp() {
     LaunchedEffect(favorites) { saveRecList(context, profileKey("saved_items"), favorites) }
     LaunchedEffect(recent) { saveRecList(context, profileKey("recent_items"), recent) }
 
-    LaunchedEffect(selectedServerId, kidsMode) {
+    LaunchedEffect(Unit) { CircleNewCategories.load() }
+    LaunchedEffect(selectedServerId, kidsMode, circleNewCategories.size) {
         recLoading = true
         recommendations = emptyList()
         val warmup = NaturalBdApi.warmupUrlFor(currentServer.categories.firstOrNull()?.url)
@@ -316,6 +319,11 @@ fun TvMBoxApp() {
 
                         section == TvSection.DOWNLOADS -> DownloadQueueScreen(onBack = { section = TvSection.HOME })
 
+                        section == TvSection.REMOTE -> Column(Modifier.fillMaxSize().padding(end = 18.dp)) {
+                            TvHeader("Phone → TV", "ফোন থেকে এই TV-তে ভিডিও পাঠান")
+                            TvPhoneRemoteCard()
+                        }
+
                         section == TvSection.SETTINGS -> ProSettingsScreen(
                             onBack = { section = TvSection.HOME },
                             onOpenDownloads = { section = TvSection.DOWNLOADS },
@@ -379,7 +387,7 @@ private fun TvSidebar(
         val groups = listOf(
             null to listOf(TvSection.HOME, TvSection.SEARCH, TvSection.EXPLORE),
             "MEDIA" to listOf(TvSection.MOVIES, TvSection.SERIES, TvSection.WATCHLIST, TvSection.SURPRISE),
-            "MORE" to listOf(TvSection.SERVERS, TvSection.DOWNLOADS, TvSection.SETTINGS)
+            "MORE" to listOf(TvSection.SERVERS, TvSection.REMOTE, TvSection.DOWNLOADS, TvSection.SETTINGS)
         )
         LazyColumn(Modifier.weight(1f)) {
             groups.forEach { (header, list) ->
@@ -485,16 +493,20 @@ internal fun TvPosterCard(
                 NetworkPoster(img!!, Modifier.fillMaxSize())
                 QualityBadges(title, Modifier.align(Alignment.TopStart).padding(6.dp))
             } else {
-                Text(displayTitle(title), color = TvMuted, fontSize = 13.sp, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(10.dp))
+                Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(if (looksLikeSeries(typeLabel)) Icons.Filled.Tv else Icons.Filled.Movie, null, tint = TvAccent.copy(alpha = 0.6f), modifier = Modifier.size(28.dp))
+                    Spacer(Modifier.height(8.dp))
+                    Text(prettyTitle(title), color = TvText.copy(alpha = 0.8f), fontSize = 13.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
         if (!isMore) {
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth()) {
                 Text(typeLabel, color = TvMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Text(yearOf(title), color = TvMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(prettyYear(title), color = TvMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }
-            Text(displayTitle(title), color = TvText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(prettyTitle(title), color = TvText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -565,11 +577,7 @@ private fun TvHomeScreen(
             }
         }
         item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)) {
-                items(servers) { s ->
-                    TvChip(s.name, selected = s.id == selectedServerId, leading = { ServerLogo(s, 22.dp) }) { onServer(s) }
-                }
-            }
+            Text("সার্ভার: ${currentServer.name}  •  বদলাতে বাম পাশে “Servers”", color = TvMuted, fontSize = 12.sp, modifier = Modifier.padding(start = 10.dp, top = 8.dp))
         }
         if (recent.isNotEmpty()) {
             item { TvSectionTitle("Continue Watching") }
@@ -629,7 +637,6 @@ private fun TvHomeScreen(
                 }
             }
         }
-        item { TvPhoneRemoteCard() }
         // প্রতিটা ক্যাটাগরির আলাদা সারি (স্ক্রিনে এলে তবেই লোড হয়)
         categories.filterNot { isWebOnlySite(it.url) }.forEach { cat ->
             item(key = cat.url) { TvCategoryRow(cat, onCategory, onOpen) }
@@ -952,10 +959,10 @@ private fun TvFolderScreen(
                     }
                     Spacer(Modifier.width(28.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(displayTitle(location.title), color = TvText, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(prettyTitle(location.title), color = TvText, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            listOf(yearOf(location.title), if (videos.size > 1) "${videos.size} ভিডিও" else "Movie", currentServer.name)
+                            listOf(prettyYear(location.title), if (videos.size > 1) "${videos.size} ভিডিও" else "Movie", currentServer.name)
                                 .filter { it.isNotBlank() }.joinToString("  •  "),
                             color = TvMuted,
                             fontSize = 14.sp
@@ -1014,7 +1021,7 @@ private fun TvFolderScreen(
                 }
             }
         } else {
-            item(span = { GridItemSpan(maxLineSpan) }) { TvHeader(displayTitle(location.title), currentServer.name) }
+            item(span = { GridItemSpan(maxLineSpan) }) { TvHeader(prettyTitle(location.title), currentServer.name) }
         }
 
         if (loading) {

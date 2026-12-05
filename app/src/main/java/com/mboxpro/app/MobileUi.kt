@@ -71,6 +71,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.composed
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -127,6 +128,10 @@ internal fun ProHero(
     tv: Boolean = false
 ) {
     if (items.isEmpty()) return
+    if (tv) {
+        TvHero(items, height, isFavorite, onPlay, onToggleList)
+        return
+    }
     val pager = rememberPagerState(pageCount = { items.size })
     LaunchedEffect(items.size) {
         while (items.size > 1) {
@@ -136,97 +141,120 @@ internal fun ProHero(
     }
     Box(Modifier.fillMaxWidth().height(height)) {
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
-            val item = items[page]
-            val poster = rememberPosterFor(item.url, item.poster)
-            Box(Modifier.fillMaxSize()) {
-                if (poster != null) {
-                    NetworkPoster(poster, Modifier.fillMaxSize())
-                } else {
-                    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(TvAccent2, TvAccent, TvBg))))
-                }
-                Box(
-                    Modifier.fillMaxSize().background(
-                        Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            0.45f to TvBg.copy(alpha = 0.25f),
-                            0.8f to TvBg.copy(alpha = 0.85f),
-                            1f to TvBg
-                        )
-                    )
-                )
-                if (tv) {
-                    Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(TvBg.copy(alpha = 0.9f), Color.Transparent))))
-                }
-                Column(
-                    Modifier
-                        .align(if (tv) Alignment.BottomStart else Alignment.BottomCenter)
-                        .padding(start = 20.dp, end = 20.dp, bottom = 34.dp)
-                        .then(if (tv) Modifier.width(560.dp) else Modifier.fillMaxWidth()),
-                    horizontalAlignment = if (tv) Alignment.Start else Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        "FEATURED  •  ${item.subtitle.uppercase()}",
-                        color = TvAccent,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        displayTitle(item.title),
-                        color = Color.White,
-                        fontSize = if (tv) 38.sp else 26.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    val year = yearOf(item.title)
-                    if (year.isNotBlank()) {
-                        Spacer(Modifier.height(4.dp))
-                        Text("$year  •  ${if (looksLikeSeries(item.subtitle, item.url)) "Series" else "Movie"}  •  HD", color = TvMuted, fontSize = 13.sp)
-                    }
-                    Spacer(Modifier.height(16.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(
-                            Modifier
-                                .tvClickable(RoundedCornerShape(26.dp)) { onPlay(item) }
-                                .background(Color.White)
-                                .padding(horizontal = 26.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Filled.PlayArrow, null, tint = Color.Black)
-                            Spacer(Modifier.width(6.dp))
-                            Text("Play", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        }
-                        val fav = isFavorite(item)
-                        Row(
-                            Modifier
-                                .tvClickable(RoundedCornerShape(26.dp)) { onToggleList(item) }
-                                .background(Color.White.copy(alpha = 0.18f))
-                                .padding(horizontal = 20.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(if (fav) Icons.Filled.Check else Icons.Filled.Add, null, tint = Color.White)
-                            Spacer(Modifier.width(6.dp))
-                            Text("My List", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        }
-                    }
-                }
-            }
+            HeroPage(items[page], isFavorite, onPlay, onToggleList, tv = false)
         }
-        Row(
-            Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        HeroDots(items.size, pager.currentPage, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
+    }
+}
+
+@Composable
+private fun HeroDots(count: Int, current: Int, modifier: Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        repeat(count) { i ->
+            Box(
+                Modifier.height(5.dp).width(if (i == current) 18.dp else 5.dp).clip(CircleShape)
+                    .background(if (i == current) TvAccent else Color.White.copy(alpha = 0.35f))
+            )
+        }
+    }
+}
+
+/** TV: পেজার নয় — একটার পর একটা fade; বাটনে ফোকাস থাকলে বদলাবে না (কাঁপা বন্ধ) */
+@Composable
+private fun TvHero(
+    items: List<Recommendation>,
+    height: Dp,
+    isFavorite: (Recommendation) -> Boolean,
+    onPlay: (Recommendation) -> Unit,
+    onToggleList: (Recommendation) -> Unit
+) {
+    var index by remember { mutableStateOf(0) }
+    var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(items.size, focused) {
+        while (items.size > 1 && !focused) {
+            delay(8000)
+            index = (index + 1) % items.size
+        }
+    }
+    Box(Modifier.fillMaxWidth().height(height).onFocusChanged { focused = it.hasFocus }) {
+        androidx.compose.animation.Crossfade(targetState = index.coerceIn(0, items.lastIndex), label = "tvHero") { i ->
+            HeroPage(items[i], isFavorite, onPlay, onToggleList, tv = true, onPrev = { index = (index - 1 + items.size) % items.size }, onNext = { index = (index + 1) % items.size })
+        }
+        HeroDots(items.size, index, Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 16.dp))
+    }
+}
+
+@Composable
+private fun HeroPage(
+    item: Recommendation,
+    isFavorite: (Recommendation) -> Boolean,
+    onPlay: (Recommendation) -> Unit,
+    onToggleList: (Recommendation) -> Unit,
+    tv: Boolean,
+    onPrev: () -> Unit = {},
+    onNext: () -> Unit = {}
+) {
+    val poster = rememberPosterFor(item.url, item.poster)
+    val title = prettyTitle(item.title)
+    val year = prettyYear(item.title)
+    Box(Modifier.fillMaxSize()) {
+        if (poster != null) NetworkPoster(poster, Modifier.fillMaxSize())
+        else Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(TvAccent2, TvAccent, TvBg))))
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(0f to TvBg.copy(alpha = 0.35f), 0.35f to Color.Transparent, 0.7f to TvBg.copy(alpha = 0.85f), 1f to TvBg)
+            )
+        )
+        if (tv) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(TvBg.copy(alpha = 0.92f), Color.Transparent))))
+        Column(
+            Modifier
+                .align(if (tv) Alignment.BottomStart else Alignment.BottomCenter)
+                .padding(start = 24.dp, end = 24.dp, bottom = 34.dp)
+                .then(if (tv) Modifier.width(520.dp) else Modifier.fillMaxWidth()),
+            horizontalAlignment = if (tv) Alignment.Start else Alignment.CenterHorizontally
         ) {
-            items.indices.forEach { i ->
-                Box(
-                    Modifier
-                        .height(5.dp)
-                        .width(if (i == pager.currentPage) 18.dp else 5.dp)
-                        .clip(CircleShape)
-                        .background(if (i == pager.currentPage) TvAccent else Color.White.copy(alpha = 0.35f))
-                )
+            Text("FEATURED  •  ${item.subtitle.uppercase()}", color = TvAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                title,
+                color = Color.White,
+                fontSize = when {
+                    title.length > 34 -> if (tv) 26.sp else 20.sp
+                    title.length > 20 -> if (tv) 32.sp else 23.sp
+                    else -> if (tv) 38.sp else 27.sp
+                },
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                lineHeight = if (tv) 40.sp else 30.sp
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                listOf(year, if (looksLikeSeries(item.subtitle, item.url)) "Series" else "Movie").filter { it.isNotBlank() }.joinToString("  •  "),
+                color = TvMuted, fontSize = 13.sp
+            )
+            QualityBadges(item.title, Modifier.padding(top = 6.dp))
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (tv) Text("‹", color = Color.White, fontSize = 26.sp, modifier = Modifier.tvClickable(CircleShape) { onPrev() }.padding(horizontal = 12.dp))
+                Row(
+                    Modifier.tvClickable(RoundedCornerShape(26.dp)) { onPlay(item) }.background(Color.White).padding(horizontal = 26.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Filled.PlayArrow, null, tint = Color.Black)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Play", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                }
+                val fav = isFavorite(item)
+                Row(
+                    Modifier.tvClickable(RoundedCornerShape(26.dp)) { onToggleList(item) }.background(Color.White.copy(alpha = 0.18f)).padding(horizontal = 20.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(if (fav) Icons.Filled.Check else Icons.Filled.Add, null, tint = Color.White)
+                    Spacer(Modifier.width(6.dp))
+                    Text("My List", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                }
+                if (tv) Text("›", color = Color.White, fontSize = 26.sp, modifier = Modifier.tvClickable(CircleShape) { onNext() }.padding(horizontal = 12.dp))
             }
         }
     }
@@ -254,7 +282,8 @@ fun MobileProApp() {
     LaunchedEffect(favorites) { saveRecList(context, profileKey("saved_items"), favorites) }
     LaunchedEffect(recent) { saveRecList(context, profileKey("recent_items"), recent) }
 
-    LaunchedEffect(selectedServerId, kidsMode) {
+    LaunchedEffect(Unit) { CircleNewCategories.load() }
+    LaunchedEffect(selectedServerId, kidsMode, circleNewCategories.size) {
         recLoading = true
         recommendations = emptyList()
         val warmup = NaturalBdApi.warmupUrlFor(currentServer.categories.firstOrNull()?.url)
@@ -540,21 +569,6 @@ private fun MobileHome(
             Text("MBox", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
             Text(" Pro", color = TvAccent, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
             Spacer(Modifier.weight(1f))
-            Row(
-                Modifier
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(Color.Black.copy(alpha = 0.45f))
-                    .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(20.dp))
-                    .clickable { onServerClick() }
-                    .padding(start = 4.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ServerLogo(currentServer, 26.dp)
-                Spacer(Modifier.width(6.dp))
-                Text(currentServer.name, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(78.dp))
-                Icon(Icons.Filled.KeyboardArrowDown, null, tint = Color.White, modifier = Modifier.size(18.dp))
-            }
-            Spacer(Modifier.width(8.dp))
             MRoundIcon(Icons.Filled.Download) { onDownloads() }
             Spacer(Modifier.width(8.dp))
             MRoundIcon(Icons.Filled.Search) { onSearch() }
@@ -939,10 +953,10 @@ private fun MobileDetailScreen(
                             if (poster != null) NetworkPoster(poster, Modifier.fillMaxSize())
                         }
                         Spacer(Modifier.height(14.dp))
-                        Text(displayTitle(location.title), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(prettyTitle(location.title), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            listOf(yearOf(location.title), if (isSeries) "Series" else "Movie", if (videos.size > 1) "${videos.size} এপিসোড" else "", currentServer.name)
+                            listOf(prettyYear(location.title), if (isSeries) "Series" else "Movie", if (videos.size > 1) "${videos.size} এপিসোড" else "", currentServer.name)
                                 .filter { it.isNotBlank() }.joinToString("  •  "),
                             color = TvMuted,
                             fontSize = 12.sp

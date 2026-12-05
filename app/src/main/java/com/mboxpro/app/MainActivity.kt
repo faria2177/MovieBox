@@ -819,7 +819,7 @@ internal object InternalStorageStore {
         getMappedPoster(context, folderUrl)?.let { return it }
         return scanSemaphore.withPermit {
             getMappedPoster(context, folderUrl)?.let { return@withPermit it }
-            val found = findPosterDeep(folderUrl)
+            val found = findPosterDeep(folderUrl) ?: TitlePoster.find(context, folderUrl)
             if (!found.isNullOrBlank()) {
                 saveMappedPoster(context, folderUrl, found)
             }
@@ -861,10 +861,7 @@ internal object InternalStorageStore {
                 if (existing != null) return@withContext existing
             }
             try {
-                val bytes = URL(url).openConnection().apply {
-                    connectTimeout = 8000
-                    readTimeout = 12000
-                }.getInputStream().use { it.readBytes() }
+                val bytes = fetchImageBytes(url) ?: ByteArray(0)
 
                 if (bytes.isNotEmpty()) {
                     FileOutputStream(file).use { it.write(bytes) }
@@ -1066,7 +1063,9 @@ internal val builtInServers = listOf(
 
 /** বিল্ট-ইন + অ্যাপ থেকে যোগ করা সার্ভার */
 internal val servers: List<MediaServer>
-    get() = builtInServers + customServers
+    get() = builtInServers.map { s ->
+        if (s.id == "circlenew" && circleNewCategories.isNotEmpty()) s.copy(categories = circleNewCategories) else s
+    } + customServers
 
 internal var selectedServerId by mutableStateOf("dhakaflix")
 
@@ -1720,10 +1719,19 @@ internal object GenericHtmlSite {
             val img = a.selectFirst("img") ?: a.parent()?.selectFirst("img")?.takeIf { a.parent()?.select("a[href]")?.size == 1 }
                 ?: return@forEach
             if (!seen.add(href)) return@forEach
-            val title = a.attr("title").ifBlank { img.attr("alt") }.ifBlank { a.text() }
-                .ifBlank { a.parent()?.selectFirst("h1,h2,h3,h4,.title")?.text().orEmpty() }
-                .ifBlank { URLDecoder.decode(u.path.substringAfterLast("/").substringBeforeLast("."), "UTF-8") }
-                .trim()
+            val generic = setOf("play", "watch", "watch now", "download", "hd", "details", "view", "more", "now", "play now", "click here")
+            fun good(t: String?): String? = t?.trim()?.takeIf { it.length >= 2 && it.lowercase() !in generic }
+            var anc: org.jsoup.nodes.Element? = a.parent()
+            var heading: String? = null
+            for (lvl in 0 until 3) {
+                val e = anc ?: break
+                heading = good(e.selectFirst("h1,h2,h3,h4,h5,.title,.name,.movie-title,.post-title,figcaption")?.text())
+                    ?: good(e.ownText())
+                if (heading != null) break
+                anc = e.parent()
+            }
+            val title = good(img.attr("alt")) ?: heading ?: good(a.attr("title")) ?: good(a.text())
+                ?: URLDecoder.decode(u.path.substringAfterLast("/").substringBeforeLast("."), "UTF-8").replace("-", " ").trim()
             imgSrc(img)?.let { posterHints[href] = it }
             out += MediaEntry(name = title, url = href, isFolder = true, isVideo = false, isImage = false, sourceOrder = order--)
         }

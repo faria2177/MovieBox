@@ -311,6 +311,24 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
         val item = items[index]
         applyHeaders(item)
         errorText = ""
+        if (IptvIdn.isChannel(item.url)) {
+            buffering = true
+            val want = index
+            scope.launch {
+                val stream = IptvIdn.resolve(item.url)
+                if (want != index) return@launch
+                if (stream == null) {
+                    buffering = false
+                    errorText = "Couldn't find this channel's stream. It may be off-air right now."
+                    controlsVisible = true
+                } else {
+                    player.setMediaItem(buildMediaItem(stream, emptyList()))
+                    player.prepare()
+                    player.playWhenReady = true
+                }
+            }
+            return
+        }
         val start = if (keepPosition) player.currentPosition else ResumeStore.get(context, item.url)
         player.setMediaItem(buildMediaItem(item.url, autoSubs + extraSubs), start)
         player.prepare()

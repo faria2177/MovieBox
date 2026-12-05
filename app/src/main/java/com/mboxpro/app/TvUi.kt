@@ -199,13 +199,6 @@ fun TvMBoxApp() {
     }
     LaunchedEffect(currentProfile) { NewEpisodes.check(context, favorites) }
 
-    fun openFolder(title: String, url: String, poster: String? = null, fresh: Boolean = false) {
-        if (isWebOnlySite(url)) { webPageUrl = url; return }
-        if (NaturalBdApi.isTitlePage(url)) { webPageUrl = NaturalBdApi.webUrlFor(url); return }
-        val loc = FolderLocation(title, url, poster ?: InternalStorageStore.getMappedPoster(context, url))
-        folderStack = if (fresh) listOf(loc) else folderStack + loc
-    }
-
     fun play(queue: List<PlayItem>, index: Int, poster: String?) {
         if (queue.isEmpty()) return
         val item = queue[index.coerceIn(0, queue.lastIndex)]
@@ -213,6 +206,19 @@ fun TvMBoxApp() {
         playQueue = queue
         playIndex = index
     }
+
+    fun openFolder(title: String, url: String, poster: String? = null, fresh: Boolean = false) {
+        if (isWebOnlySite(url)) { webPageUrl = url; return }
+        if (IptvIdn.isChannel(url)) {
+            val (q, i) = IptvIdn.queueFor(url, title)
+            play(q, i, poster ?: IptvIdn.posterHint(url))
+            return
+        }
+        if (NaturalBdApi.isTitlePage(url)) { webPageUrl = NaturalBdApi.webUrlFor(url); return }
+        val loc = FolderLocation(title, url, poster ?: InternalStorageStore.getMappedPoster(context, url))
+        folderStack = if (fresh) listOf(loc) else folderStack + loc
+    }
+
 
     LaunchedEffect(pendingPlay) {
         pendingPlay?.let { play(listOf(it), 0, null); pendingPlay = null }

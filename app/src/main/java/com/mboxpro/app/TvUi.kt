@@ -179,7 +179,7 @@ fun TvMBoxApp() {
     LaunchedEffect(favorites) { saveRecList(context, profileKey("saved_items"), favorites) }
     LaunchedEffect(recent) { saveRecList(context, profileKey("recent_items"), recent) }
 
-    LaunchedEffect(Unit) { CircleNewCategories.load() }
+    LaunchedEffect(selectedServerId) { CircleNewCategories.load() }
     LaunchedEffect(selectedServerId, kidsMode, circleNewCategories.size) {
         recLoading = true
         recommendations = emptyList()

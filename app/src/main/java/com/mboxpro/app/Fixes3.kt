@@ -158,21 +158,29 @@ internal object CircleNewCategories {
     suspend fun load() = withContext(Dispatchers.IO) {
         if (loaded) return@withContext
         try {
-            val conn = (URL("http://new.circleftp.net:5000/api/categories").openConnection() as HttpURLConnection).apply {
-                connectTimeout = 8000
-                readTimeout = 10000
-                setRequestProperty("Accept", "application/json")
-            }
-            val text = conn.inputStream.bufferedReader().use { it.readText() }.trim()
-            conn.disconnect()
-            val arr = if (text.startsWith("[")) JSONArray(text) else JSONObject(text).let { o ->
-                o.optJSONArray("categories") ?: o.optJSONArray("data") ?: JSONArray()
-            }
             val byId = HashMap<Int, String>()
-            for (i in 0 until arr.length()) {
-                val o = arr.optJSONObject(i) ?: continue
-                byId[o.optInt("id")] = o.optString("name").trim()
+            try {
+                val conn = (URL("http://new.circleftp.net:5000/api/categories").openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 8000
+                    readTimeout = 20000
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("User-Agent", "Mozilla/5.0")
+                }
+                val text = conn.inputStream.bufferedReader().use { it.readText() }.trim()
+                conn.disconnect()
+                val arr = if (text.startsWith("[")) JSONArray(text) else JSONObject(text).let { o ->
+                    o.optJSONArray("categories") ?: o.optJSONArray("data") ?: o.optJSONArray("result") ?: JSONArray()
+                }
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val id = o.optString("id").toIntOrNull() ?: continue
+                    byId[id] = o.optString("name").ifBlank { o.optString("title") }.trim()
+                }
+            } catch (_: Exception) {
             }
+            if (videoIds.count { it in byId } < 4) byId.putAll(CircleNewNames.byHome().filterKeys { it !in byId })
+            val missing = videoIds.filter { it !in byId }
+            if (missing.isNotEmpty()) byId.putAll(CircleNewNames.byPosts(missing))
             val list = videoIds.mapNotNull { id ->
                 byId[id]?.takeIf { it.isNotBlank() }?.let { Category(it, "http://new.circleftp.net/category/$id") }
             }

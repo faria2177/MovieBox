@@ -1028,7 +1028,11 @@ internal val builtInServers = listOf(
         shortLogo = "FX",
         logoColor = Color(0xFFD81B60),
         categories = listOf(
-            Category("FlixHub", "https://flixhub.net/")
+            Category("Hollywood", "https://flixhub.net/movies?category=Hollywood"),
+            Category("Bollywood", "https://flixhub.net/movies?category=Bollywood"),
+            Category("South Indian", "https://flixhub.net/movies?category=South+Indian"),
+            Category("TV Shows", "https://flixhub.net/tv-shows"),
+            Category("🌐 Website", "https://flixhub.net/#web")
         )
     ),
     MediaServer(
@@ -2065,6 +2069,7 @@ internal suspend fun scanFolder(url: String, timeoutMs: Int = 14000): Result<Lis
     if (NaturalBdApi.handles(url)) return withContext(Dispatchers.IO) { NaturalBdApi.scan(url, timeoutMs) }
     if (CtgHallApi.handles(url)) return withContext(Dispatchers.IO) { CtgHallApi.scan(url, timeoutMs) }
     if (GenericHtmlSite.handles(url)) return withContext(Dispatchers.IO) { GenericHtmlSite.scan(url, timeoutMs) }
+    if (RenderedSite.handles(url)) return RenderedSite.scan(url)
     if (!url.contains(MULTI_URL_SEPARATOR)) return scanSingleFolder(url, timeoutMs)
     // একাধিক লিংক: সবগুলো একসাথে (parallel) লোড করে merge; একই নামের আইটেম একবারই আসবে
     val parts = url.split(MULTI_URL_SEPARATOR).map { it.trim() }.filter { it.isNotBlank() }
@@ -2155,7 +2160,7 @@ internal fun latestFreshnessScore(entry: MediaEntry, nestedMaxModified: Long = 0
    RECOMMENDATIONS LOADER (DEEP YEAR / ALPHA / SEASON SUBFOLDER SUPPORT + RETRY)
    ============================================================================ */
 /** এই সাইটগুলো পুরোটাই অ্যাপের ভেতরের ব্রাউজারে খোলে (নিজস্ব প্লেয়ার/লাইভ টিভি) */
-internal val webOnlyHosts = setOf("tv.bdiptv.net", "flixhub.net", "www.flixhub.net")
+internal val webOnlyHosts = setOf("tv.bdiptv.net")
 
 internal fun isWebOnlySite(url: String): Boolean = try {
     url.endsWith("#web") || URL(url).host.lowercase() in webOnlyHosts
@@ -2164,10 +2169,10 @@ internal fun isWebOnlySite(url: String): Boolean = try {
 }
 
 internal fun isApiCategory(url: String): Boolean =
-    CircleNewApi.handles(url) || KhulnaplexSite.handles(url) || NaturalBdApi.handles(url) || CtgHallApi.handles(url) || GenericHtmlSite.handles(url)
+    CircleNewApi.handles(url) || KhulnaplexSite.handles(url) || NaturalBdApi.handles(url) || CtgHallApi.handles(url) || GenericHtmlSite.handles(url) || RenderedSite.handles(url)
 
 internal fun apiPosterHint(url: String): String? =
-    NaturalBdApi.posterHint(url) ?: KhulnaplexSite.posterHint(url) ?: CircleNewApi.posterHint(url) ?: CtgHallApi.posterHint(url) ?: GenericHtmlSite.posterHint(url)
+    NaturalBdApi.posterHint(url) ?: KhulnaplexSite.posterHint(url) ?: CircleNewApi.posterHint(url) ?: CtgHallApi.posterHint(url) ?: GenericHtmlSite.posterHint(url) ?: RenderedSite.posterHint(url)
 
 internal suspend fun scanCategoryRecommendations(category: Category): List<Recommendation> = withContext(Dispatchers.IO) {
     if (isWebOnlySite(category.url)) return@withContext emptyList()
@@ -2431,6 +2436,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         CrashReporter.install(this)
+        appCtx = applicationContext
+        keepTvAwake(this)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val prefs = getSharedPreferences("mboxpro_settings", MODE_PRIVATE)
         appDarkMode = prefs.getBoolean("dark_theme", false)

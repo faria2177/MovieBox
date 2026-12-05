@@ -62,6 +62,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -409,10 +410,60 @@ internal object Updater {
             Info(tag.substringBefore("-"), json.optString("body").take(1500), a.optString("browser_download_url"), a.optString("name"), a.optLong("size"))
                 .also { available = it; UpdateNotifier.notify(c, it.version) }
         } catch (e: Exception) {
-            if (manual) message = "Couldn't check for updates: ${e.message}"
-            null
+            val fb = try { checkViaWebsite(c) } catch (_: Exception) { null }
+            if (fb == null && manual) message = "Couldn't check for updates: ${e.message}"
+            fb
         }
     }
+
+    /** GitHub's API allows only 60 requests/hour per IP — many BDIX users share one IP.
+     *  Fallback: github.com/…/releases/latest redirects to the newest tag; build the APK link from it. */
+    private fun checkViaWebsite(c: Context): Info? {
+        val conn = (URL("https://github.com/faria2177/MovieBox/releases/latest").openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
+            connectTimeout = 12_000
+            readTimeout = 12_000
+            setRequestProperty("User-Agent", "MBoxPro-App")
+        }
+        val loc = conn.getHeaderField("Location").orEmpty()
+        conn.disconnect()
+        val tag = loc.substringAfterLast("/tag/", "").ifBlank { return null }
+        val ver = tag.removePrefix("v").substringBefore("-")
+        appPrefs(c).edit().putLong("update_checked_at", System.currentTimeMillis()).apply()
+        if (!isNewer(ver, BuildConfigInfo.versionName)) return null
+        val abi = Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
+        val name = when {
+            abi.startsWith("armeabi") -> "MBoxPro-v$ver-AndroidTV-32bit-armeabi-v7a.apk"
+            abi.startsWith("arm64") -> "MBoxPro-v$ver-64bit-arm64-v8a.apk"
+            else -> "MBoxPro-v$ver-universal.apk"
+        }
+        return Info(ver, "", "https://github.com/faria2177/MovieBox/releases/download/$tag/$name", name, 0L)
+            .also { available = it; UpdateNotifier.notify(c, it.version) }
+    }
+
+    /** true when the downloaded APK is signed with a different key than the installed app */
+    private fun signatureMismatch(c: Context, apk: File): Boolean = try {
+        val pm = c.packageManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val a = pm.getPackageArchiveInfo(apk.path, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES)?.signingInfo
+            val i = pm.getPackageInfo(c.packageName, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES).signingInfo
+            val sa = (a?.apkContentsSigners ?: emptyArray()).map { it.toCharsString() }.toSet()
+            val si = (i?.apkContentsSigners ?: emptyArray()).map { it.toCharsString() }.toSet()
+            sa.isNotEmpty() && si.isNotEmpty() && sa != si
+        } else {
+            @Suppress("DEPRECATION")
+            val a = pm.getPackageArchiveInfo(apk.path, android.content.pm.PackageManager.GET_SIGNATURES)?.signatures
+            @Suppress("DEPRECATION")
+            val i = pm.getPackageInfo(c.packageName, android.content.pm.PackageManager.GET_SIGNATURES).signatures
+            val sa = (a ?: emptyArray()).map { it.toCharsString() }.toSet()
+            val si = (i ?: emptyArray()).map { it.toCharsString() }.toSet()
+            sa.isNotEmpty() && si.isNotEmpty() && sa != si
+        }
+    } catch (_: Exception) {
+        false
+    }
+
+    var needsReinstall by mutableStateOf(false)
 
     fun shouldAutoCheck(c: Context) = System.currentTimeMillis() - appPrefs(c).getLong("update_checked_at", 0L) > 6 * 3600_000L
 
@@ -459,12 +510,27 @@ internal object Updater {
                 }
                 conn.disconnect()
                 progress = 1f
-                withContext(Dispatchers.Main) { install(app, out) }
+                if (signatureMismatch(app, out)) {
+                    needsReinstall = true
+                    pendingApk = out
+                } else {
+                    withContext(Dispatchers.Main) { install(app, out) }
+                }
             } catch (e: Exception) {
                 message = "Download failed: ${e.message}"
             } finally {
                 progress = -1f
             }
+        }
+    }
+
+    var pendingApk: File? = null
+
+    /** Uninstall the old app (the new APK stays in a public folder isn't possible, so we open the uninstall screen). */
+    fun startUninstall(c: Context) {
+        try {
+            c.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:${c.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) {
         }
     }
 
@@ -491,9 +557,41 @@ internal fun AppStartupPrompts() {
     var crash by remember { mutableStateOf(CrashReporter.pending(context)) }
     var dismissedUpdate by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        Updater.check(context)
+        while (true) {
+            val before = Updater.available?.version
+            Updater.check(context)
+            if (Updater.available?.version != before) dismissedUpdate = false
+            kotlinx.coroutines.delay(2 * 3600_000L)
+        }
+    }
+    val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME &&
+                System.currentTimeMillis() - appPrefs(context).getLong("update_checked_at", 0L) > 20 * 60_000L
+            ) {
+                kotlinx.coroutines.CoroutineScope(Dispatchers.Main).launch {
+                    Updater.check(context)
+                    if (Updater.available != null) dismissedUpdate = false
+                }
+            }
+        }
+        lifecycle.addObserver(obs)
+        onDispose { lifecycle.removeObserver(obs) }
     }
     val info = Updater.available
+    if (Updater.needsReinstall) {
+        ProDialog(
+            title = "One-time reinstall needed",
+            body = "This update is signed with MBox Pro's new release key, so Android can't install it over the current app.\n\n" +
+                "1. Settings → Save backup (keeps My List & history)\n2. Uninstall MBox Pro\n3. Install the new version from GitHub Releases, then Restore from backup.\n\nAfter this, updates install directly.",
+            primary = "Uninstall now",
+            onPrimary = { Updater.needsReinstall = false; Updater.startUninstall(context) },
+            secondary = "Later",
+            onSecondary = { Updater.needsReinstall = false }
+        )
+        return
+    }
     when {
         crash != null -> ProDialog(
             title = "The app closed unexpectedly last time",

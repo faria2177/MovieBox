@@ -1,5 +1,9 @@
 package com.mboxpro.app
 
+import kotlinx.coroutines.withContext
+
+import kotlinx.coroutines.Dispatchers
+
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -133,7 +137,7 @@ import kotlin.math.roundToLong
 /** প্লেয়ারে চালানোর একটা আইটেম; referer থাকলে (ওয়েবসাইট থেকে পাওয়া স্ট্রিম) সাথে কুকি/Referer যাবে */
 data class PlayItem(val title: String, val url: String, val referer: String? = null)
 
-private const val PLAYER_UA =
+internal const val PLAYER_UA =
     "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
 private val playerAccent = Color(0xFFFF2E93)
@@ -258,12 +262,13 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
             .setReadTimeoutMs(30_000)
     }
 
+    var variantTriedFor by remember { mutableStateOf<String?>(null) }
     val player = remember {
         val renderers = DefaultRenderersFactory(context)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
             .setEnableDecoderFallback(true)
         ExoPlayer.Builder(context, renderers)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, httpFactory)))
+            .setMediaSourceFactory(LiveFriendlyMediaSourceFactory(DefaultDataSource.Factory(context, httpFactory)))
             .setSeekBackIncrementMs(10_000)
             .setSeekForwardIncrementMs(10_000)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
@@ -349,6 +354,24 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
                         controlsVisible = true
                         showHint("😴 Sleep timer: paused at end of episode")
                     } else if (index < items.lastIndex && !autoNextCancelled) goTo(index + 1) else controlsVisible = true
+                }
+            }
+
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                val item = items[index]
+                val isHls = item.url.substringBefore("?").lowercase().let { it.endsWith(".m3u8") || it.contains("m3u8") }
+                if (isHls && variantTriedFor != item.url && LiveStreamFix.hasAudio(tracks) && !LiveStreamFix.hasVideo(tracks)) {
+                    variantTriedFor = item.url
+                    val headers = buildMap { item.referer?.let { put("Referer", it) } }
+                    scope.launch {
+                        val variant = withContext(Dispatchers.IO) { LiveStreamFix.firstVariant(item.url, headers) }
+                        if (variant != null && items[index].url == item.url) {
+                            showHint("Loading video track…")
+                            player.setMediaItem(buildMediaItem(variant, autoSubs + extraSubs))
+                            player.prepare()
+                            player.playWhenReady = true
+                        }
+                    }
                 }
             }
 

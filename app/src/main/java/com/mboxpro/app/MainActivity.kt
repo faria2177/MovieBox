@@ -4536,7 +4536,16 @@ internal fun SiteWebScreen(url: String, onPlayMedia: ((String, String?) -> Unit)
                             request?.url?.toString()?.let { u ->
                                 if (!u.startsWith("data:")) {
                                     if (mediaRegex.containsMatchIn(u.substringBefore("#"))) {
-                                        view?.post { if (detectedMedia == null || u.contains(".m3u8") || u.contains(".mpd")) detectedMedia = u }
+                                        view?.post {
+                                            // keep the master playlist: later .m3u8 requests in the same folder are its
+                                            // variants / audio-only tracks (picking those gave sound without picture)
+                                            val cur = detectedMedia
+                                            val isPl = u.contains(".m3u8") || u.contains(".mpd")
+                                            val curIsPl = cur != null && (cur.contains(".m3u8") || cur.contains(".mpd"))
+                                            val sameStream = curIsPl && u.substringBefore("?").substringBeforeLast("/")
+                                                .startsWith(cur!!.substringBefore("?").substringBeforeLast("/"))
+                                            if (cur == null || (isPl && !sameStream) || (!curIsPl && isPl)) detectedMedia = u
+                                        }
                                     }
                                     synchronized(requestLog) {
                                         requestLog.add("${request?.method ?: "GET"} $u")

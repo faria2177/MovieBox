@@ -224,7 +224,7 @@ fun TvMBoxApp() {
         prefs.edit().putString("selected_server", server.id).apply()
         folderStack = emptyList()
         section = TvSection.HOME
-        Toast.makeText(context, "সার্ভার: ${server.name}", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, "Server: ${server.name}", Toast.LENGTH_SHORT).show()
     }
 
     fun categoryFor(series: Boolean): Category? =
@@ -235,19 +235,20 @@ fun TvMBoxApp() {
         when (s) {
             TvSection.MOVIES -> categoryFor(false)?.let { openFolder(it.name, it.url, fresh = true) }
             TvSection.SERIES -> categoryFor(true)?.let { openFolder(it.name, it.url, fresh = true) }
-                ?: Toast.makeText(context, "এই সার্ভারে আলাদা TV Series ক্যাটাগরি নেই", Toast.LENGTH_SHORT).show()
+                ?: Toast.makeText(context, "This server has no separate TV Series category", Toast.LENGTH_SHORT).show()
             TvSection.SURPRISE -> {
                 val pool = (recommendations + favorites).distinctBy { it.url }
                 if (pool.isNotEmpty()) {
                     val pick = pool.random()
                     openFolder(pick.title, pick.url, pick.poster, fresh = true)
-                } else Toast.makeText(context, "এখনো কিছু লোড হয়নি", Toast.LENGTH_SHORT).show()
+                } else Toast.makeText(context, "Nothing loaded yet", Toast.LENGTH_SHORT).show()
             }
             else -> Unit
         }
         section = s
     }
 
+    ExitConfirmHandler(enabled = !(playQueue.isNotEmpty() || webPageUrl != null || tvOverlay != null || folderStack.isNotEmpty() || section != TvSection.HOME))
     BackHandler(enabled = playQueue.isNotEmpty() || webPageUrl != null || tvOverlay != null || folderStack.isNotEmpty() || section != TvSection.HOME) {
         when {
             playQueue.isNotEmpty() -> playQueue = emptyList()
@@ -313,14 +314,14 @@ fun TvMBoxApp() {
                         section == TvSection.WATCHLIST -> TvGridScreen(
                             title = "Watchlist",
                             items = favorites,
-                            empty = "Watchlist খালি। কোনো মুভি খুলে ♡ চাপুন।",
+                            empty = "Watchlist is empty. Open any movie and press ♡.",
                             onOpen = { openFolder(it.title, it.url, it.poster, fresh = true) }
                         )
 
                         section == TvSection.DOWNLOADS -> DownloadQueueScreen(onBack = { section = TvSection.HOME })
 
                         section == TvSection.REMOTE -> Column(Modifier.fillMaxSize().padding(end = 18.dp)) {
-                            TvHeader("Phone → TV", "ফোন থেকে এই TV-তে ভিডিও পাঠান")
+                            TvHeader("Phone → TV", "Send videos from your phone to this TV")
                             TvPhoneRemoteCard()
                         }
 
@@ -488,7 +489,7 @@ internal fun TvPosterCard(
             contentAlignment = Alignment.Center
         ) {
             if (isMore) {
-                Text("আরও\nদেখুন  ›", color = TvAccent, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text("See\nmore  ›", color = TvAccent, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             } else if (img != null) {
                 NetworkPoster(img!!, Modifier.fillMaxSize())
                 QualityBadges(title, Modifier.align(Alignment.TopStart).padding(6.dp))
@@ -556,9 +557,10 @@ private fun TvHomeScreen(
     onServer: (MediaServer) -> Unit
 ) {
     LazyColumn(Modifier.fillMaxSize().padding(end = 18.dp), contentPadding = PaddingValues(bottom = 40.dp)) {
+        item { TvServerSwitcher(onServer) }
         if (recommendations.isNotEmpty()) {
             item {
-                Box(Modifier.padding(top = 12.dp).clip(RoundedCornerShape(20.dp))) {
+                Box(Modifier.padding(top = 6.dp).clip(RoundedCornerShape(20.dp))) {
                     ProHero(
                         items = recommendations.take(6),
                         height = 380.dp,
@@ -572,12 +574,9 @@ private fun TvHomeScreen(
         } else {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { TvHeader("Home", "সার্ভার: ${currentServer.name}") }
+                    Box(Modifier.weight(1f)) { TvHeader("Home", "Server: ${currentServer.name}") }
                 }
             }
-        }
-        item {
-            Text("সার্ভার: ${currentServer.name}  •  বদলাতে বাম পাশে “Servers”", color = TvMuted, fontSize = 12.sp, modifier = Modifier.padding(start = 10.dp, top = 8.dp))
         }
         if (recent.isNotEmpty()) {
             item { TvSectionTitle("Continue Watching") }
@@ -604,7 +603,7 @@ private fun TvHomeScreen(
             }
         }
         if (NewEpisodes.items.isNotEmpty()) {
-            item { TvSectionTitle("🆕 নতুন এপিসোড এসেছে") }
+            item { TvSectionTitle("🆕 New episodes") }
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) {
                     items(NewEpisodes.items.toList()) { r ->
@@ -619,10 +618,10 @@ private fun TvHomeScreen(
                 Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(color = TvAccent, modifier = Modifier.size(28.dp))
                     Spacer(Modifier.width(14.dp))
-                    Text("লোড হচ্ছে…", color = TvMuted)
+                    Text("Loading…", color = TvMuted)
                 }
             } else if (recommendations.isEmpty()) {
-                Text("কিছু পাওয়া যায়নি। অন্য সার্ভার বেছে দেখুন।", color = TvMuted, modifier = Modifier.padding(16.dp))
+                Text("Nothing found. Try another server.", color = TvMuted, modifier = Modifier.padding(16.dp))
             } else {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) {
                     items(recommendations.take(40)) { r ->
@@ -680,7 +679,7 @@ private fun TvCategoryRow(cat: Category, onCategory: (Category) -> Unit, onOpen:
             cached == null -> Box(Modifier.height(80.dp).padding(start = 16.dp), contentAlignment = Alignment.CenterStart) {
                 CircularProgressIndicator(color = TvAccent, modifier = Modifier.size(24.dp))
             }
-            cached.isEmpty() -> Text("কিছু পাওয়া যায়নি", color = TvMuted, modifier = Modifier.padding(start = 16.dp, bottom = 8.dp))
+            cached.isEmpty() -> Text("Nothing found", color = TvMuted, modifier = Modifier.padding(start = 16.dp, bottom = 8.dp))
             else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) {
                 items(cached) { e ->
                     TvPosterCard(
@@ -741,7 +740,7 @@ private fun TvSearchScreen(onOpen: (SearchHit) -> Unit, onPlay: (SearchHit) -> U
         verticalArrangement = Arrangement.spacedBy(18.dp),
         contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 40.dp)
     ) {
-        item(span = { GridItemSpan(maxLineSpan) }) { TvHeader("Search All Content", "সার্ভার: ${currentServer.name}") }
+        item(span = { GridItemSpan(maxLineSpan) }) { TvHeader("Search All Content", "Server: ${currentServer.name}") }
         item(span = { GridItemSpan(maxLineSpan) }) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 val fieldInteraction = remember { MutableInteractionSource() }
@@ -768,13 +767,13 @@ private fun TvSearchScreen(onOpen: (SearchHit) -> Unit, onPlay: (SearchHit) -> U
                         keyboardActions = KeyboardActions(onSearch = { submitted = query.trim() }),
                         modifier = Modifier.weight(1f).focusRequester(fieldFocus),
                         decorationBox = { inner ->
-                            if (query.isEmpty()) Text("মুভি বা সিরিজের নাম লিখুন…", color = TvMuted, fontSize = 16.sp)
+                            if (query.isEmpty()) Text("Type a movie or series name…", color = TvMuted, fontSize = 16.sp)
                             inner()
                         }
                     )
                 }
-                TvChip("🎤 বলুন") { voice() }
-                TvChip(if (allServers) "🌐 সব সার্ভার" else "📍 এই সার্ভার", selected = allServers) { allServers = !allServers }
+                TvChip("🎤 Speak") { voice() }
+                TvChip(if (allServers) "🌐 All servers" else "📍 This server", selected = allServers) { allServers = !allServers }
                 Box {
                     TvChip("Filters: $filter", leading = { Icon(Icons.Filled.Tune, null, tint = Color.White, modifier = Modifier.size(18.dp)) }) { filterMenu = true }
                     DropdownMenu(expanded = filterMenu, onDismissRequest = { filterMenu = false }, modifier = Modifier.background(TvCard)) {
@@ -791,8 +790,8 @@ private fun TvSearchScreen(onOpen: (SearchHit) -> Unit, onPlay: (SearchHit) -> U
                 Spacer(Modifier.width(10.dp))
                 Text(
                     when {
-                        loading -> "খোঁজা হচ্ছে…"
-                        submitted.isBlank() -> "কিছু লিখে সার্চ করুন"
+                        loading -> "Searching…"
+                        submitted.isBlank() -> "Type something to search"
                         else -> "Results for “$submitted” (${shown.size})"
                     },
                     color = TvText,
@@ -828,10 +827,10 @@ private fun TvExploreScreen(onCategory: (Category) -> Unit, onServer: (MediaServ
         contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 40.dp)
     ) {
         if (!serversFirst) {
-            item(span = { GridItemSpan(maxLineSpan) }) { TvHeader("Explore", "${currentServer.name} — সব ক্যাটাগরি") }
+            item(span = { GridItemSpan(maxLineSpan) }) { TvHeader("Explore", "${currentServer.name} — all categories") }
             items(categories, key = { "c" + it.url }) { c -> TvCategoryTile(c) { onCategory(c) } }
         }
-        item(span = { GridItemSpan(maxLineSpan) }) { TvHeader(if (serversFirst) "Servers" else "সার্ভার বদলান", "যেকোনো সার্ভার বেছে নিন") }
+        item(span = { GridItemSpan(maxLineSpan) }) { TvHeader(if (serversFirst) "Servers" else "Change server", "Pick any server") }
         items(servers, key = { "s" + it.id }) { s ->
             Row(
                 Modifier
@@ -847,7 +846,7 @@ private fun TvExploreScreen(onCategory: (Category) -> Unit, onServer: (MediaServ
                 Column(Modifier.weight(1f)) {
                     Text(s.name, color = TvText, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${s.categories.size} ক্যাটাগরি   ", color = TvMuted, fontSize = 12.sp)
+                        Text("${s.categories.size} categories   ", color = TvMuted, fontSize = 12.sp)
                         ServerStatusDot(s.id)
                     }
                 }
@@ -855,7 +854,7 @@ private fun TvExploreScreen(onCategory: (Category) -> Unit, onServer: (MediaServ
             }
         }
         if (serversFirst) {
-            item(span = { GridItemSpan(maxLineSpan) }) { TvHeader("ক্যাটাগরি", currentServer.name) }
+            item(span = { GridItemSpan(maxLineSpan) }) { TvHeader("Categories", currentServer.name) }
             items(categories, key = { "c" + it.url }) { c -> TvCategoryTile(c) { onCategory(c) } }
         }
     }
@@ -928,7 +927,7 @@ private fun TvFolderScreen(
         }
     }
 
-    var sortMode by remember(location.url) { mutableStateOf("নতুন") }
+    var sortMode by remember(location.url) { mutableStateOf("New") }
     var hideWatched by remember(location.url) { mutableStateOf(false) }
     val wv = WatchedStore.version
     val videos = entries.filter { it.isVideo }.filter { !hideWatched || !WatchedStore.isWatched(context, it.url) }
@@ -962,7 +961,7 @@ private fun TvFolderScreen(
                         Text(prettyTitle(location.title), color = TvText, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            listOf(prettyYear(location.title), if (videos.size > 1) "${videos.size} ভিডিও" else "Movie", currentServer.name)
+                            listOf(prettyYear(location.title), if (videos.size > 1) "${videos.size} videos" else "Movie", currentServer.name)
                                 .filter { it.isNotBlank() }.joinToString("  •  "),
                             color = TvMuted,
                             fontSize = 14.sp
@@ -983,7 +982,7 @@ private fun TvFolderScreen(
                                 Text("Play", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                             }
                             TvChip(
-                                if (isFavorite) "Watchlist-এ আছে" else "Watchlist",
+                                if (isFavorite) "In Watchlist" else "Watchlist",
                                 selected = isFavorite,
                                 leading = { Icon(if (isFavorite) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder, null, tint = Color.White, modifier = Modifier.size(18.dp)) },
                                 onClick = onToggleFavorite
@@ -991,7 +990,7 @@ private fun TvFolderScreen(
                             if (downloadsEnabled) {
                                 TvChip("Download", leading = { Icon(Icons.Filled.Download, null, tint = Color.White, modifier = Modifier.size(18.dp)) }) {
                                     videos.firstOrNull()?.let { DownloadQueueManager.enqueue(context, it) }
-                                    Toast.makeText(context, "ডাউনলোড তালিকায় যোগ হয়েছে", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "Added to downloads", Toast.LENGTH_SHORT).show()
                                 }
                             }
                         }
@@ -999,7 +998,7 @@ private fun TvFolderScreen(
                 }
             }
             if (videos.size > 1) {
-                item(span = { GridItemSpan(maxLineSpan) }) { TvSectionTitle("এপিসোড / ভিডিও") }
+                item(span = { GridItemSpan(maxLineSpan) }) { TvSectionTitle("Episodes / Videos") }
                 videos.forEachIndexed { i, v ->
                     item(span = { GridItemSpan(maxLineSpan) }, key = "v" + v.url) {
                         Row(
@@ -1029,13 +1028,13 @@ private fun TvFolderScreen(
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(color = TvAccent, modifier = Modifier.size(28.dp))
                     Spacer(Modifier.width(14.dp))
-                    Text("লোড হচ্ছে…", color = TvMuted)
+                    Text("Loading…", color = TvMuted)
                 }
             }
         } else if (error.isNotBlank() && entries.isEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }) { Text("সমস্যা: $error", color = Color(0xFFFF8A9A), fontSize = 14.sp, modifier = Modifier.padding(8.dp)) }
+            item(span = { GridItemSpan(maxLineSpan) }) { Text("Error: $error", color = Color(0xFFFF8A9A), fontSize = 14.sp, modifier = Modifier.padding(8.dp)) }
         } else if (entries.isEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }) { Text("এই ফোল্ডারে কিছু নেই", color = TvMuted, modifier = Modifier.padding(8.dp)) }
+            item(span = { GridItemSpan(maxLineSpan) }) { Text("This folder is empty", color = TvMuted, modifier = Modifier.padding(8.dp)) }
         }
 
         if (videos.isNotEmpty() || folders.size in 1..3) {
@@ -1047,7 +1046,7 @@ private fun TvFolderScreen(
             item(span = { GridItemSpan(maxLineSpan) }) { SortChips(sortMode, hideWatched, { sortMode = it }, { hideWatched = it }) }
         }
         if (folders.isNotEmpty()) {
-            if (videos.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { TvSectionTitle("আরও") }
+            if (videos.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { TvSectionTitle("More") }
             items(folders, key = { "f" + it.url }) { f ->
                 TvPosterCard(
                     title = f.name,

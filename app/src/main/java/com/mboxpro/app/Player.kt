@@ -310,7 +310,7 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
         player.setMediaItem(buildMediaItem(item.url, autoSubs + extraSubs), start)
         player.prepare()
         player.playWhenReady = true
-        if (!keepPosition && start > 0) showHint("আগের জায়গা থেকে চালু হলো (${formatTime(start)})")
+        if (!keepPosition && start > 0) showHint("Resumed from ${formatTime(start)}")
     }
 
     fun goTo(newIndex: Int) {
@@ -347,14 +347,14 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
                     if (sleepAfterEpisode) {
                         sleepAfterEpisode = false
                         controlsVisible = true
-                        showHint("😴 স্লিপ টাইমার: এপিসোড শেষে থামানো হলো")
+                        showHint("😴 Sleep timer: paused at end of episode")
                     } else if (index < items.lastIndex && !autoNextCancelled) goTo(index + 1) else controlsVisible = true
                 }
             }
 
             override fun onPlayerError(error: PlaybackException) {
                 buffering = false
-                errorText = "ভিডিও চালানো যায়নি: ${error.errorCodeName}" +
+                errorText = "Couldn't play video: ${error.errorCodeName}" +
                     (error.cause?.message?.let { "\n$it" } ?: "")
                 controlsVisible = true
             }
@@ -389,7 +389,7 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
             player.pause()
             sleepAt = 0L
             controlsVisible = true
-            showHint("😴 স্লিপ টাইমার: প্লেয়ার থামানো হলো")
+            showHint("😴 Sleep timer: playback paused")
         }
     }
 
@@ -402,7 +402,7 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
             controlsVisible = false
             activity?.enterPictureInPictureMode(params)
         } catch (_: Exception) {
-            Toast.makeText(context, "এই ডিভাইসে ভাসমান উইন্ডো চালু করা যায়নি", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Picture-in-picture isn't available on this device", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -481,7 +481,7 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
             extraSubs = extraSubs + MediaItem.SubtitleConfiguration.Builder(uri)
                 .setMimeType(mime).setLanguage("und").setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()
             loadCurrent(keepPosition = true)
-            showHint("সাবটাইটেল যোগ হয়েছে")
+            showHint("Subtitle added")
         }
     }
 
@@ -522,7 +522,7 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
 
     fun audioSheet() {
         val tracks = tracksOf(C.TRACK_TYPE_AUDIO)
-        openSheet("অডিও ট্র্যাক", if (tracks.isEmpty()) listOf(SheetOption("কোনো অডিও ট্র্যাক পাওয়া যায়নি") {}) else tracks.map { (label, target, sel) ->
+        openSheet("Audio tracks", if (tracks.isEmpty()) listOf(SheetOption("No audio tracks found") {}) else tracks.map { (label, target, sel) ->
             SheetOption(label, sel) {
                 player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
                     .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
@@ -534,8 +534,8 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
     fun subtitleSheet() {
         val tracks = tracksOf(C.TRACK_TYPE_TEXT)
         val textDisabled = player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)
-        openSheet("সাবটাইটেল", buildList {
-            add(SheetOption("বন্ধ (Off)", textDisabled) {
+        openSheet("Subtitles", buildList {
+            add(SheetOption("Off", textDisabled) {
                 player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
                     .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).clearOverridesOfType(C.TRACK_TYPE_TEXT).build()
             })
@@ -546,16 +546,16 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
                         .addOverride(TrackSelectionOverride(target.first, listOf(target.second))).build()
                 })
             }
-            add(SheetOption("＋ ফোন থেকে সাবটাইটেল ফাইল (.srt/.vtt)") {
+            add(SheetOption("＋ Subtitle file from device (.srt/.vtt)") {
                 subtitlePicker.launch(arrayOf("application/x-subrip", "text/vtt", "text/*", "*/*"))
             })
-            val sizes = listOf(0.8f to "ছোট", 1f to "মাঝারি", 1.3f to "বড়", 1.6f to "খুব বড়")
+            val sizes = listOf(0.8f to "Small", 1f to "Medium", 1.3f to "Large", 1.6f to "Extra large")
             val nextSize = sizes[(sizes.indexOfFirst { abs(it.first - subScale) < 0.01f } + 1).mod(sizes.size)]
-            add(SheetOption("লেখার সাইজ: ${sizes.firstOrNull { abs(it.first - subScale) < 0.01f }?.second ?: "মাঝারি"}  →  ${nextSize.second}") {
+            add(SheetOption("Text size: ${sizes.firstOrNull { abs(it.first - subScale) < 0.01f }?.second ?: "Medium"}  →  ${nextSize.second}") {
                 subScale = nextSize.first
                 playerPrefs.edit().putFloat("sub_scale", subScale).apply()
             })
-            add(SheetOption("পেছনের কালো বক্স: ${if (subBg) "চালু" else "বন্ধ"}") {
+            add(SheetOption("Background box: ${if (subBg) "On" else "Off"}") {
                 subBg = !subBg
                 playerPrefs.edit().putBoolean("sub_bg", subBg).apply()
             })
@@ -563,7 +563,7 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
     }
 
     fun speedSheet() {
-        openSheet("প্লেব্যাক স্পিড", listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f).map { s ->
+        openSheet("Playback speed", listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f).map { s ->
             SheetOption("${s}x", abs(s - speed) < 0.01f) {
                 speed = s
                 player.playbackParameters = PlaybackParameters(s)
@@ -580,16 +580,16 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
         )
         val next = modes[(modes.indexOfFirst { it.first == resizeMode } + 1) % modes.size]
         resizeMode = next.first
-        showHint("স্ক্রিন: ${next.second}")
+        showHint("Screen: ${next.second}")
     }
 
     fun takeScreenshot() {
         val sv = playerViewRef?.videoSurfaceView as? android.view.SurfaceView
-        if (sv == null || android.os.Build.VERSION.SDK_INT < 24 || sv.width <= 0) { showHint("স্ক্রিনশট নেওয়া যায়নি"); return }
+        if (sv == null || android.os.Build.VERSION.SDK_INT < 24 || sv.width <= 0) { showHint("Couldn't take screenshot"); return }
         val bmp = android.graphics.Bitmap.createBitmap(sv.width, sv.height, android.graphics.Bitmap.Config.ARGB_8888)
         try {
             android.view.PixelCopy.request(sv, bmp, { result ->
-                if (result != android.view.PixelCopy.SUCCESS) { showHint("স্ক্রিনশট নেওয়া যায়নি"); return@request }
+                if (result != android.view.PixelCopy.SUCCESS) { showHint("Couldn't take screenshot"); return@request }
                 try {
                     val name = "MBox_${System.currentTimeMillis()}.jpg"
                     if (android.os.Build.VERSION.SDK_INT >= 29) {
@@ -605,62 +605,62 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
                         val dir = java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES), "MBox Pro").apply { mkdirs() }
                         java.io.File(dir, name).outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, it) }
                     }
-                    showHint("📸 সেভ হয়েছে: Pictures/MBox Pro")
+                    showHint("📸 Saved to Pictures/MBox Pro")
                 } catch (_: Exception) {
-                    showHint("স্ক্রিনশট সেভ করা যায়নি")
+                    showHint("Couldn't save screenshot")
                 }
             }, android.os.Handler(android.os.Looper.getMainLooper()))
         } catch (_: Exception) {
-            showHint("স্ক্রিনশট নেওয়া যায়নি")
+            showHint("Couldn't take screenshot")
         }
     }
 
     fun moreSheet() {
-        openSheet("আরও", buildList {
-            add(SheetOption("অন্য প্লেয়ারে খুলুন (MX / VLC)") {
+        openSheet("More", buildList {
+            add(SheetOption("Open in another player (MX / VLC)") {
                 try {
                     val intent = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(items[index].url), "video/*")
                         .putExtra("title", items[index].title)
-                    context.startActivity(Intent.createChooser(intent, "প্লেয়ার বেছে নিন"))
+                    context.startActivity(Intent.createChooser(intent, "Choose a player"))
                     player.pause()
                 } catch (e: Exception) {
-                    Toast.makeText(context, "কোনো প্লেয়ার পাওয়া যায়নি", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "No player found", Toast.LENGTH_SHORT).show()
                 }
             })
-            add(SheetOption("শুরু থেকে চালান") { player.seekTo(0); player.play() })
-            if (!isTv) add(SheetOption("📺 TV-তে পাঠান (একই Wi-Fi)") { player.pause(); castSheet = true })
-            add(SheetOption("🔊 শব্দ বাড়ানো: $boost% → ${if (boost >= 200) 100 else boost + 50}%") {
+            add(SheetOption("Play from start") { player.seekTo(0); player.play() })
+            if (!isTv) add(SheetOption("📺 Send to TV (same Wi-Fi)") { player.pause(); castSheet = true })
+            add(SheetOption("🔊 Volume boost: $boost% → ${if (boost >= 200) 100 else boost + 50}%") {
                 boost = if (boost >= 200) 100 else boost + 50
                 try {
                     if (loudness == null && player.audioSessionId != C.AUDIO_SESSION_ID_UNSET) loudness = android.media.audiofx.LoudnessEnhancer(player.audioSessionId)
                     loudness?.setTargetGain(((boost - 100) * 20))
                     loudness?.enabled = boost > 100
-                    showHint("শব্দ $boost%")
+                    showHint("Volume $boost%")
                 } catch (_: Exception) {
-                    showHint("এই ডিভাইসে শব্দ বাড়ানো যায় না")
+                    showHint("Volume boost isn't supported on this device")
                 }
             })
-            add(SheetOption("📸 স্ক্রিনশট নিন") { takeScreenshot() })
-            add(SheetOption(if (abA < 0) "🔁 A-B রিপিট: A চিহ্ন দিন" else if (abB < 0) "🔁 A-B রিপিট: B চিহ্ন দিন" else "🔁 A-B রিপিট বন্ধ") {
+            add(SheetOption("📸 Take screenshot") { takeScreenshot() })
+            add(SheetOption(if (abA < 0) "🔁 A-B repeat: set A" else if (abB < 0) "🔁 A-B repeat: set B" else "🔁 A-B repeat off") {
                 when {
                     abA < 0 -> { abA = player.currentPosition; showHint("A = ${formatTime(abA)}") }
-                    abB < 0 -> { abB = player.currentPosition.coerceAtLeast(abA + 1000); player.seekTo(abA); showHint("A-B রিপিট চালু") }
-                    else -> { abA = -1; abB = -1; showHint("A-B রিপিট বন্ধ") }
+                    abB < 0 -> { abB = player.currentPosition.coerceAtLeast(abA + 1000); player.seekTo(abA); showHint("A-B repeat on") }
+                    else -> { abA = -1; abB = -1; showHint("A-B repeat off") }
                 }
             })
-            if (videoZoom != 1f) add(SheetOption("জুম স্বাভাবিক করুন") { videoZoom = 1f })
+            if (videoZoom != 1f) add(SheetOption("Reset zoom") { videoZoom = 1f })
             val sleepLabel = when {
-                sleepAfterEpisode -> "এপিসোড শেষে"
-                sleepAt > 0L -> "${((sleepAt - System.currentTimeMillis()) / 60_000).coerceAtLeast(1)} মিনিট বাকি"
-                else -> "বন্ধ"
+                sleepAfterEpisode -> "End of episode"
+                sleepAt > 0L -> "${((sleepAt - System.currentTimeMillis()) / 60_000).coerceAtLeast(1)} min left"
+                else -> "Off"
             }
-            add(SheetOption("😴 স্লিপ টাইমার ($sleepLabel) — 15 মিনিট") { sleepAfterEpisode = false; sleepAt = System.currentTimeMillis() + 15 * 60_000L; showHint("15 মিনিট পর থামবে") })
-            add(SheetOption("😴 স্লিপ টাইমার — 30 মিনিট") { sleepAfterEpisode = false; sleepAt = System.currentTimeMillis() + 30 * 60_000L; showHint("30 মিনিট পর থামবে") })
-            add(SheetOption("😴 স্লিপ টাইমার — 60 মিনিট") { sleepAfterEpisode = false; sleepAt = System.currentTimeMillis() + 60 * 60_000L; showHint("60 মিনিট পর থামবে") })
-            add(SheetOption("😴 স্লিপ টাইমার — এই এপিসোড শেষে", sleepAfterEpisode) { sleepAt = 0L; sleepAfterEpisode = true; showHint("এপিসোড শেষে থামবে") })
-            if (sleepAt > 0L || sleepAfterEpisode) add(SheetOption("স্লিপ টাইমার বন্ধ") { sleepAt = 0L; sleepAfterEpisode = false; showHint("স্লিপ টাইমার বন্ধ") })
+            add(SheetOption("😴 Sleep timer ($sleepLabel) — 15 min") { sleepAfterEpisode = false; sleepAt = System.currentTimeMillis() + 15 * 60_000L; showHint("Pauses in 15 min") })
+            add(SheetOption("😴 Sleep timer — 30 min") { sleepAfterEpisode = false; sleepAt = System.currentTimeMillis() + 30 * 60_000L; showHint("Pauses in 30 min") })
+            add(SheetOption("😴 Sleep timer — 60 min") { sleepAfterEpisode = false; sleepAt = System.currentTimeMillis() + 60 * 60_000L; showHint("Pauses in 60 min") })
+            add(SheetOption("😴 Sleep timer — end of this episode", sleepAfterEpisode) { sleepAt = 0L; sleepAfterEpisode = true; showHint("Pauses at end of episode") })
+            if (sleepAt > 0L || sleepAfterEpisode) add(SheetOption("Sleep timer off") { sleepAt = 0L; sleepAfterEpisode = false; showHint("Sleep timer off") })
             if (!isTv && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                add(SheetOption("ভাসমান ছোট উইন্ডো (PiP)") { enterPip() })
+                add(SheetOption("Picture-in-picture (PiP)") { enterPip() })
             }
             if (items.size > 1) {
                 items.forEachIndexed { i, it ->
@@ -673,7 +673,7 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
     BackHandler {
         when {
             sheetTitle != null -> sheetTitle = null
-            locked -> showHint("আনলক করতে 🔒 চাপুন")
+            locked -> showHint("Tap 🔒 to unlock")
             isTv && controlsVisible && isPlaying -> controlsVisible = false
             else -> onBack()
         }
@@ -761,7 +761,7 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
                                     val z = ev.calculateZoom()
                                     if (z != 1f) {
                                         videoZoom = (videoZoom * z).coerceIn(1f, 3f)
-                                        showHint("জুম ${(videoZoom * 100).toInt()}%")
+                                        showHint("Zoom ${(videoZoom * 100).toInt()}%")
                                     }
                                     ev.changes.forEach { it.consume() }
                                 }
@@ -860,7 +860,7 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
                     PlayerIconButton(Icons.Filled.AspectRatio, "Aspect") { cycleAspect() }
                     if (!isTv && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) PlayerIconButton(Icons.Filled.PictureInPictureAlt, "PiP") { enterPip() }
                     if (!isTv) PlayerIconButton(Icons.Filled.ScreenRotation, "Rotate") { portrait = !portrait }
-                    if (!isTv) PlayerIconButton(Icons.Filled.Lock, "Lock") { locked = true; controlsVisible = false; showHint("স্ক্রিন লক") }
+                    if (!isTv) PlayerIconButton(Icons.Filled.Lock, "Lock") { locked = true; controlsVisible = false; showHint("Screen locked") }
                     PlayerIconButton(Icons.Filled.MoreVert, "More") { moreSheet() }
                 }
 
@@ -925,7 +925,7 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
                     .size(52.dp)
                     .clip(CircleShape)
                     .background(Color.Black.copy(alpha = 0.6f))
-                    .clickable { locked = false; controlsVisible = true; showHint("আনলক হয়েছে") },
+                    .clickable { locked = false; controlsVisible = true; showHint("Unlocked") },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Filled.LockOpen, "Unlock", tint = Color.White)
@@ -982,16 +982,16 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
                 Text(errorText, color = Color(0xFFFF8A9A), fontSize = 14.sp, maxLines = 5, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PlayerTextButton("আবার চেষ্টা") { loadCurrent(keepPosition = true) }
-                    PlayerTextButton("অন্য প্লেয়ারে") {
+                    PlayerTextButton("Retry") { loadCurrent(keepPosition = true) }
+                    PlayerTextButton("Other player") {
                         try {
                             context.startActivity(
-                                Intent.createChooser(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(items[index].url), "video/*"), "প্লেয়ার বেছে নিন")
+                                Intent.createChooser(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(items[index].url), "video/*"), "Choose a player")
                             )
                         } catch (_: Exception) {
                         }
                     }
-                    if (index < items.lastIndex) PlayerTextButton("পরেরটা") { goTo(index + 1) }
+                    if (index < items.lastIndex) PlayerTextButton("Next") { goTo(index + 1) }
                 }
             }
         }
@@ -1018,12 +1018,12 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
                     .background(Color(0xE61A1622))
                     .padding(14.dp)
             ) {
-                Text("পরের এপিসোড ${remaining / 1000} সেকেন্ডে", color = playerAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("Next episode in ${remaining / 1000}s", color = playerAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Text(items[index + 1].title, color = Color.White, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PlayerTextButton("▶ এখনই চালান") { goTo(index + 1) }
-                    PlayerTextButton("বাতিল") { autoNextCancelled = true }
+                    PlayerTextButton("▶ Play now") { goTo(index + 1) }
+                    PlayerTextButton("Cancel") { autoNextCancelled = true }
                 }
             }
         }

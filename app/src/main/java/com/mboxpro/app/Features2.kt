@@ -221,10 +221,10 @@ internal fun rememberVoiceSearch(onResult: (String) -> Unit): () -> Unit {
             launcher.launch(
                 Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                     .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    .putExtra(RecognizerIntent.EXTRA_PROMPT, "মুভি বা সিরিজের নাম বলুন")
+                    .putExtra(RecognizerIntent.EXTRA_PROMPT, "Say a movie or series name")
             )
         } catch (_: Exception) {
-            Toast.makeText(context, "এই ডিভাইসে ভয়েস সার্চ নেই", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Voice search isn't available on this device", Toast.LENGTH_SHORT).show()
         }
     }
 }
@@ -254,7 +254,7 @@ internal fun AlsoOnServers(title: String, currentUrl: String, onOpen: (SearchHit
     val h = hits ?: return
     if (h.isEmpty()) return
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-        Text("🔁 অন্য সার্ভারেও আছে (${h.size})", color = TvText, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+        Text("🔁 Also on other servers (${h.size})", color = TvText, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp)) {
             items(h) { hit ->
                 Column(
@@ -276,8 +276,8 @@ internal fun sortEntries(list: List<MediaEntry>, mode: String): List<MediaEntry>
     val more = list.filter { it.name.startsWith("»") }
     val rest = list.filterNot { it.name.startsWith("»") }
     val sorted = when (mode) {
-        "নাম" -> rest.sortedBy { displayTitle(it.name).lowercase() }
-        "বছর" -> rest.sortedByDescending { yearOf(it.name).toIntOrNull() ?: 0 }
+        "Name" -> rest.sortedBy { displayTitle(it.name).lowercase() }
+        "Year" -> rest.sortedByDescending { yearOf(it.name).toIntOrNull() ?: 0 }
         else -> rest.sortedByDescending { it.sourceOrder }
     }
     return sorted + more
@@ -286,8 +286,8 @@ internal fun sortEntries(list: List<MediaEntry>, mode: String): List<MediaEntry>
 @Composable
 internal fun SortChips(current: String, hideWatched: Boolean, onSort: (String) -> Unit, onHideWatched: (Boolean) -> Unit) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
-        items(listOf("নতুন", "নাম", "বছর")) { m -> TvChip("↕ $m", selected = current == m) { onSort(m) } }
-        item { TvChip(if (hideWatched) "দেখা লুকানো ✓" else "দেখা লুকান", selected = hideWatched) { onHideWatched(!hideWatched) } }
+        items(listOf("New", "Name", "Year")) { m -> TvChip("↕ $m", selected = current == m) { onSort(m) } }
+        item { TvChip(if (hideWatched) "Watched hidden ✓" else "Hide watched", selected = hideWatched) { onHideWatched(!hideWatched) } }
     }
 }
 
@@ -308,7 +308,7 @@ internal object NewEpisodes {
             val count = scanFolder(fav.url, 12000).getOrNull()?.count { it.isVideo || it.isFolder } ?: return@forEach
             val key = "epcount_" + fav.url.hashCode()
             val old = p.getInt(key, -1)
-            if (old in 0 until count) found += fav.copy(subtitle = "+${count - old} নতুন")
+            if (old in 0 until count) found += fav.copy(subtitle = "+${count - old} new")
             p.edit().putInt(key, count).apply()
         }
         items.clear()
@@ -388,8 +388,8 @@ internal object LanCast {
                     val (url, title) = parsePlay(body)
                     if (url.startsWith("http")) {
                         pendingPlay = PlayItem(title.ifBlank { "Video" }, url)
-                        Triple("200 OK", "text/html; charset=utf-8", page("✅ TV-তে চালানো হচ্ছে: ${esc(title.ifBlank { url })}"))
-                    } else Triple("400 Bad Request", "text/html; charset=utf-8", page("❌ ঠিক লিংক দিন (http… দিয়ে শুরু)"))
+                        Triple("200 OK", "text/html; charset=utf-8", page("✅ Playing on TV: ${esc(title.ifBlank { url })}"))
+                    } else Triple("400 Bad Request", "text/html; charset=utf-8", page("❌ Enter a valid link (starting with http…)"))
                 }
                 path.startsWith("/ping") -> Triple("200 OK", "text/plain", "MBOX_TV")
                 else -> Triple("200 OK", "text/html; charset=utf-8", page(null))
@@ -428,11 +428,11 @@ internal object LanCast {
         <style>body{font-family:sans-serif;background:#0D0A12;color:#F4F1F8;padding:20px}h2{color:#FF2E93}
         input,button{width:100%;padding:14px;margin:8px 0;border-radius:12px;border:1px solid #333;background:#1E1826;color:#fff;font-size:16px;box-sizing:border-box}
         button{background:linear-gradient(90deg,#FF2E93,#B026FF);border:none;font-weight:bold}.m{background:#1E1826;padding:12px;border-radius:12px}</style></head>
-        <body><h2>📺 MBox Pro — TV-তে পাঠান</h2>${if (msg != null) "<p class=m>$msg</p>" else ""}
-        <form method="POST" action="/play"><input name="title" placeholder="নাম (ইচ্ছা হলে)">
-        <input name="url" placeholder="ভিডিও লিংক (http://…mkv / .mp4 / .m3u8)" required>
-        <button type="submit">▶ TV-তে চালান</button></form>
-        <p style="color:#9C94AA;font-size:13px">ফোনের MBox Pro অ্যাপ থেকে সরাসরি পাঠাতে: প্লেয়ারের ⋮ মেনু → “TV-তে পাঠান”।</p></body></html>
+        <body><h2>📺 MBox Pro — Send to TV</h2>${if (msg != null) "<p class=m>$msg</p>" else ""}
+        <form method="POST" action="/play"><input name="title" placeholder="Title (optional)">
+        <input name="url" placeholder="Video link (http://…mkv / .mp4 / .m3u8)" required>
+        <button type="submit">▶ Play on TV</button></form>
+        <p style="color:#9C94AA;font-size:13px">From the MBox Pro phone app: player ⋮ menu → “Send to TV”.</p></body></html>
     """.trimIndent()
 
     /** ফোন থেকে: একই নেটওয়ার্কে TV খোঁজা */
@@ -508,11 +508,11 @@ internal fun TvPhoneRemoteCard() {
             Spacer(Modifier.width(18.dp))
         }
         Column {
-            Text("📱 ফোন থেকে TV-তে চালান", color = TvText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text("📱 Play from phone on TV", color = TvText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
             Text(
-                if (url != null) "• ফোনের MBox Pro-তে ভিডিও চালিয়ে ⋮ → “TV-তে পাঠান”\n• অথবা ফোনের ক্যামেরা দিয়ে QR স্ক্যান করে লিংক পেস্ট করুন\n$url"
-                else "TV নেটওয়ার্কে যুক্ত নেই",
+                if (url != null) "• In MBox Pro on your phone, play a video → ⋮ → “Send to TV”\n• Or scan the QR with your phone camera and paste a link\n$url"
+                else "TV is not connected to a network",
                 color = TvMuted, fontSize = 13.sp
             )
         }
@@ -532,20 +532,20 @@ internal fun CastToTvSheet(item: PlayItem, onDismiss: () -> Unit) {
                 .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).background(TvPanel)
                 .clickable(enabled = false) {}.navigationBarsPadding().padding(18.dp)
         ) {
-            Text("📺 TV-তে পাঠান", color = TvText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text("TV-তে MBox Pro খোলা থাকতে হবে, আর ফোন ও TV একই Wi-Fi-তে।", color = TvMuted, fontSize = 12.sp)
+            Text("📺 Send to TV", color = TvText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("MBox Pro must be open on the TV, and phone and TV must be on the same Wi-Fi.", color = TvMuted, fontSize = 12.sp)
             Spacer(Modifier.height(12.dp))
             val list = tvs
             when {
                 list == null -> Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(color = TvAccent, modifier = Modifier.size(22.dp))
                     Spacer(Modifier.width(10.dp))
-                    Text("TV খোঁজা হচ্ছে…", color = TvMuted)
+                    Text("Searching for TVs…", color = TvMuted)
                 }
                 list.isEmpty() -> Column {
-                    Text("কোনো TV পাওয়া যায়নি।", color = TvText)
+                    Text("No TV found.", color = TvText)
                     Spacer(Modifier.height(8.dp))
-                    TvChip("আবার খুঁজুন") { tvs = null; scope.launch { tvs = LanCast.discover(2500) } }
+                    TvChip("Search again") { tvs = null; scope.launch { tvs = LanCast.discover(2500) } }
                 }
                 else -> list.forEach { (ip, name) ->
                     Row(
@@ -553,7 +553,7 @@ internal fun CastToTvSheet(item: PlayItem, onDismiss: () -> Unit) {
                             .clickable {
                                 scope.launch {
                                     val ok = LanCast.send(ip, item)
-                                    Toast.makeText(context, if (ok) "TV-তে চালানো হচ্ছে" else "পাঠানো যায়নি", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, if (ok) "Playing on TV" else "Couldn't send", Toast.LENGTH_SHORT).show()
                                     if (ok) onDismiss()
                                 }
                             }.padding(14.dp),
@@ -621,7 +621,7 @@ class ContinueWidget : AppWidgetProvider() {
             val title = last?.optString("title").orEmpty()
             val url = last?.optString("url").orEmpty()
             v.setTextViewText(R.id.widget_title, if (title.isNotBlank()) title else "MBox Pro")
-            v.setTextViewText(R.id.widget_sub, if (title.isNotBlank()) "▶ চালিয়ে যান" else "খুলতে চাপুন")
+            v.setTextViewText(R.id.widget_sub, if (title.isNotBlank()) "▶ Continue" else "Tap to open")
             val intent = if (url.isNotBlank()) playIntent(c, title, url) else Intent(c, MainActivity::class.java)
             val pi = PendingIntent.getActivity(c, 7, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             v.setOnClickPendingIntent(R.id.widget_root, pi)

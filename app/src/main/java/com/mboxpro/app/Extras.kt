@@ -1,5 +1,7 @@
 package com.mboxpro.app
 
+import androidx.compose.ui.focus.focusRequester
+
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
@@ -108,7 +110,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private fun appPrefs(c: Context) = c.getSharedPreferences("mboxpro_settings", Context.MODE_PRIVATE)
+internal fun appPrefs(c: Context) = c.getSharedPreferences("mboxpro_settings", Context.MODE_PRIVATE)
 
 /* ============================================================================
    ১. প্রোফাইল (আলাদা My List / ইতিহাস) + বাচ্চাদের মোড
@@ -244,8 +246,8 @@ internal object CustomServerStore {
                 Uri.decode(url.trimEnd('/').substringAfterLast("/")).ifBlank { "Home" }
             Category(catName, if (url.endsWith("/") || url.contains("?") || url.endsWith(".html")) url else "$url/")
         }
-        if (name.isBlank()) return "সার্ভারের নাম দিন"
-        if (cats.isEmpty()) return "অন্তত একটা http/https লিংক দিন"
+        if (name.isBlank()) return "Enter a server name"
+        if (cats.isEmpty()) return "Enter at least one http/https link"
         val id = "custom_" + System.currentTimeMillis()
         customServers = customServers + build(id, name.trim(), cats)
         save(c)
@@ -297,7 +299,7 @@ internal fun ServerStatusDot(id: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(if (st.first) Color(0xFF2ECC71) else Color(0xFFE74C3C)))
         Spacer(Modifier.width(4.dp))
-        Text(if (st.first) "${st.second}ms" else "বন্ধ", color = TvMuted, fontSize = 11.sp)
+        Text(if (st.first) "${st.second}ms" else "Off", color = TvMuted, fontSize = 11.sp)
     }
 }
 
@@ -337,7 +339,7 @@ internal object CrashReporter {
                         .putExtra(Intent.EXTRA_SUBJECT, "MBox Pro crash report")
                         .putExtra(Intent.EXTRA_TEXT, text)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                    "রিপোর্ট পাঠান"
+                    "Send report"
                 ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
         } catch (_: Exception) {
@@ -385,7 +387,7 @@ internal object Updater {
             val tag = json.optString("tag_name").removePrefix("v")
             appPrefs(c).edit().putLong("update_checked_at", System.currentTimeMillis()).apply()
             if (!isNewer(tag, BuildConfigInfo.versionName)) {
-                if (manual) message = "আপনি সর্বশেষ সংস্করণ (${BuildConfigInfo.versionName}) ব্যবহার করছেন"
+                if (manual) message = "You're on the latest version (${BuildConfigInfo.versionName})"
                 return@withContext null
             }
             val assets = json.optJSONArray("assets") ?: JSONArray()
@@ -405,9 +407,9 @@ internal object Updater {
             }
             val a = chosen ?: return@withContext null
             Info(tag.substringBefore("-"), json.optString("body").take(1500), a.optString("browser_download_url"), a.optString("name"), a.optLong("size"))
-                .also { available = it }
+                .also { available = it; UpdateNotifier.notify(c, it.version) }
         } catch (e: Exception) {
-            if (manual) message = "আপডেট চেক করা যায়নি: ${e.message}"
+            if (manual) message = "Couldn't check for updates: ${e.message}"
             null
         }
     }
@@ -459,7 +461,7 @@ internal object Updater {
                 progress = 1f
                 withContext(Dispatchers.Main) { install(app, out) }
             } catch (e: Exception) {
-                message = "ডাউনলোড ব্যর্থ: ${e.message}"
+                message = "Download failed: ${e.message}"
             } finally {
                 progress = -1f
             }
@@ -468,7 +470,7 @@ internal object Updater {
 
     private fun install(c: Context, apk: File) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !c.packageManager.canRequestPackageInstalls()) {
-            Toast.makeText(c, "“Install unknown apps” অনুমতি চালু করে আবার Update চাপুন", Toast.LENGTH_LONG).show()
+            Toast.makeText(c, "Allow “Install unknown apps”, then tap Update again", Toast.LENGTH_LONG).show()
             c.startActivity(
                 Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${c.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
@@ -489,26 +491,26 @@ internal fun AppStartupPrompts() {
     var crash by remember { mutableStateOf(CrashReporter.pending(context)) }
     var dismissedUpdate by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        if (Updater.shouldAutoCheck(context)) Updater.check(context)
+        Updater.check(context)
     }
     val info = Updater.available
     when {
         crash != null -> ProDialog(
-            title = "আগের বার অ্যাপ হঠাৎ বন্ধ হয়ে গিয়েছিল",
-            body = "রিপোর্টটা পাঠালে সমস্যা খুঁজে ঠিক করা সহজ হবে।\n\n" + crash!!.lines().take(6).joinToString("\n"),
-            primary = "রিপোর্ট শেয়ার",
+            title = "The app closed unexpectedly last time",
+            body = "Sending the report helps us find and fix the problem.\n\n" + crash!!.lines().take(6).joinToString("\n"),
+            primary = "Share report",
             onPrimary = { CrashReporter.share(context, crash!!); CrashReporter.clear(context); crash = null },
-            secondary = "বাদ দিন",
+            secondary = "Dismiss",
             onSecondary = { CrashReporter.clear(context); crash = null }
         )
 
         info != null && !dismissedUpdate -> ProDialog(
-            title = "নতুন সংস্করণ এসেছে: v${info.version}",
-            body = (if (Updater.progress >= 0f) "ডাউনলোড হচ্ছে… ${(Updater.progress * 100).toInt()}%\n\n" else "") +
-                "বর্তমান: v${BuildConfigInfo.versionName}  •  ${info.apkName}\n\n" + info.notes.take(400),
-            primary = if (Updater.progress >= 0f) "ডাউনলোড হচ্ছে…" else "Update",
+            title = "New version available: v${info.version}",
+            body = (if (Updater.progress >= 0f) "Downloading… ${(Updater.progress * 100).toInt()}%\n\n" else "") +
+                "Current: v${BuildConfigInfo.versionName}  •  ${info.apkName}\n\n" + info.notes.take(400),
+            primary = if (Updater.progress >= 0f) "Downloading…" else "Update",
             onPrimary = { if (Updater.progress < 0f) Updater.downloadAndInstall(context, info) },
-            secondary = "পরে",
+            secondary = "Later",
             onSecondary = { dismissedUpdate = true },
             progress = Updater.progress
         )
@@ -525,7 +527,13 @@ internal fun ProDialog(
     onSecondary: () -> Unit,
     progress: Float = -1f
 ) {
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.65f)).clickable(enabled = false) {}, contentAlignment = Alignment.Center) {
+    val primaryFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(150)
+        try { primaryFocus.requestFocus() } catch (_: Exception) {}
+    }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onSecondary, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)), contentAlignment = Alignment.Center) {
         Column(
             Modifier
                 .padding(24.dp)
@@ -548,7 +556,7 @@ internal fun ProDialog(
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     primary, color = Color.White, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.tvClickable(RoundedCornerShape(12.dp)) { onPrimary() }
+                    modifier = Modifier.focusRequester(primaryFocus).tvClickable(RoundedCornerShape(12.dp)) { onPrimary() }
                         .background(Brush.linearGradient(listOf(TvAccent, TvAccent2))).padding(horizontal = 18.dp, vertical = 11.dp)
                 )
                 Text(
@@ -559,6 +567,8 @@ internal fun ProDialog(
             }
         }
     }
+}
+
 }
 
 private fun Modifier.widthInSafe(): Modifier = this.then(Modifier.fillMaxWidth(0.9f))
@@ -604,11 +614,11 @@ internal fun DownloadedScreen(onBack: () -> Unit, onPlay: (List<PlayItem>, Int) 
     var list by remember { mutableStateOf<List<LocalVideo>?>(null) }
     var reload by remember { mutableStateOf(0) }
     LaunchedEffect(reload) { list = withContext(Dispatchers.IO) { queryDownloadedVideos(context) } }
-    ProPage("ডাউনলোড করা ভিডিও", onBack) {
+    ProPage("Downloaded videos", onBack) {
         val l = list
         when {
             l == null -> item { Box(Modifier.fillMaxWidth().padding(30.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = TvAccent) } }
-            l.isEmpty() -> item { Text("এখনো কিছু ডাউনলোড হয়নি।\nফাইল থাকে: Movies / MBox Pro", color = TvMuted, modifier = Modifier.padding(8.dp)) }
+            l.isEmpty() -> item { Text("Nothing downloaded yet.\nFiles are saved in: Movies / MBox Pro", color = TvMuted, modifier = Modifier.padding(8.dp)) }
             else -> itemsIndexed(l) { i, v ->
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = 4.dp).tvClickable(RoundedCornerShape(12.dp), 1.02f) {
@@ -632,7 +642,7 @@ internal fun DownloadedScreen(onBack: () -> Unit, onPlay: (List<PlayItem>, Int) 
                                 if (u.scheme == "file") File(u.path ?: "").delete() else context.contentResolver.delete(u, null, null)
                                 reload++
                             } catch (e: Exception) {
-                                Toast.makeText(context, "মুছা যায়নি: ${e.message}", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "Couldn't delete: ${e.message}", Toast.LENGTH_SHORT).show()
                             }
                         }.padding(7.dp)
                     )
@@ -661,7 +671,7 @@ class DownloadForegroundService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         createChannel(this)
-        val notif = build("ডাউনলোড শুরু হচ্ছে…", -1)
+        val notif = build("Starting download…", -1)
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
@@ -682,7 +692,7 @@ class DownloadForegroundService : Service() {
                 } else {
                     idle = 0
                     val pct = if (active != null && active.totalBytes > 0) (active.downloadedBytes * 100 / active.totalBytes).toInt() else -1
-                    val text = (active?.title ?: "অপেক্ষায়…") + if (queued > 0) "  (+$queued অপেক্ষায়)" else ""
+                    val text = (active?.title ?: "Waiting…") + if (queued > 0) "  (+$queued queued)" else ""
                     val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
                     nm.notify(NOTIF_ID, build(text, pct))
                 }
@@ -701,7 +711,7 @@ class DownloadForegroundService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("MBox Pro ডাউনলোড")
+            .setContentTitle("MBox Pro downloads")
             .setContentText(text)
             .setOnlyAlertOnce(true)
             .setOngoing(true)
@@ -856,7 +866,7 @@ internal fun TmdbInfoBlock(title: String, seriesHint: Boolean, tv: Boolean = fal
         }
         if (i.cast.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
-            Text("অভিনয়ে", color = TvMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text("Cast", color = TvMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(i.cast) { name ->
@@ -877,7 +887,7 @@ internal fun TmdbInfoBlock(title: String, seriesHint: Boolean, tv: Boolean = fal
             ) {
                 Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("ট্রেলার দেখুন", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text("Watch trailer", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             }
         }
     }
@@ -971,13 +981,13 @@ internal fun ProSettingsScreen(onBack: () -> Unit, onOpenDownloads: () -> Unit, 
         if (uri != null) {
             val text = try { context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } } catch (_: Exception) { null }
             val ok = text != null && importBackup(context, text)
-            Toast.makeText(context, if (ok) "ব্যাকআপ ফেরত আনা হয়েছে — অ্যাপ আবার খুলুন" else "ফাইলটা পড়া যায়নি", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, if (ok) "Backup restored — please reopen the app" else "Couldn't read the file", Toast.LENGTH_LONG).show()
             if (ok) { ProfileStore.load(context); CustomServerStore.load(context) }
         }
     }
 
     ProPage("Settings", onBack) {
-        item { SettingHeader("প্রোফাইল") }
+        item { SettingHeader("Profiles") }
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(ProfileStore.profiles.toList()) { p ->
@@ -986,32 +996,32 @@ internal fun ProSettingsScreen(onBack: () -> Unit, onOpenDownloads: () -> Unit, 
             }
         }
         item {
-            Text("বর্তমান: $currentProfile${if (kidsMode) " (শুধু Animation/Cartoon দেখাবে)" else ""}", color = TvMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+            Text("Current: $currentProfile${if (kidsMode) " (Animation/Cartoon only)" else ""}", color = TvMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
         }
-        item { ProField(pinField, { pinField = it.filter { ch -> ch.isDigit() }.take(6) }, "“$currentProfile” প্রোফাইলের PIN (৪–৬ সংখ্যা, খালি রাখলে PIN নেই)") }
+        item { ProField(pinField, { pinField = it.filter { ch -> ch.isDigit() }.take(6) }, "PIN for “$currentProfile” (4–6 digits, leave empty for no PIN)") }
         item {
-            TvChip("PIN সেভ করুন") {
+            TvChip("Save PIN") {
                 ProfileStore.setPin(context, currentProfile, pinField)
-                Toast.makeText(context, if (pinField.isBlank()) "PIN সরানো হয়েছে" else "PIN সেট হয়েছে", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, if (pinField.isBlank()) "PIN removed" else "PIN set", Toast.LENGTH_SHORT).show()
             }
         }
-        item { ProField(newProfile, { newProfile = it }, "নতুন প্রোফাইলের নাম") }
-        item { SettingSwitch("বাচ্চাদের প্রোফাইল", "শুধু Animation / Cartoon ক্যাটাগরি দেখাবে", newProfileKids) { newProfileKids = it } }
+        item { ProField(newProfile, { newProfile = it }, "New profile name") }
+        item { SettingSwitch("Kids profile", "Shows only Animation / Cartoon categories", newProfileKids) { newProfileKids = it } }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-                TvChip("＋ প্রোফাইল যোগ") {
+                TvChip("＋ Add profile") {
                     if (ProfileStore.add(context, newProfile, newProfileKids)) { newProfile = ""; newProfileKids = false }
-                    else Toast.makeText(context, "নাম দিন (আগের নামের সাথে মিলবে না)", Toast.LENGTH_SHORT).show()
+                    else Toast.makeText(context, "Enter a unique name", Toast.LENGTH_SHORT).show()
                 }
-                if (currentProfile != "Main") TvChip("“$currentProfile” মুছুন") { ProfileStore.remove(context, currentProfile) }
+                if (currentProfile != "Main") TvChip("Delete “$currentProfile”") { ProfileStore.remove(context, currentProfile) }
             }
         }
 
-        item { SettingHeader("সার্ভার") }
+        item { SettingHeader("Server") }
         item {
             SettingButton(
-                if (ServerStatus.checking) "চেক হচ্ছে…" else "সব সার্ভার চেক করুন",
-                "কোন সার্ভার আপনার নেটওয়ার্কে খোলে (🟢) আর কোনটা খোলে না (🔴)"
+                if (ServerStatus.checking) "Checking…" else "Check all servers",
+                "Which servers open on your network (🟢) and which don't (🔴)"
             ) { scope.launch { ServerStatus.checkAll() } }
         }
         items(servers) { s ->
@@ -1027,75 +1037,75 @@ internal fun ProSettingsScreen(onBack: () -> Unit, onOpenDownloads: () -> Unit, 
                 }
             }
         }
-        item { Text("নিজের সার্ভার যোগ করুন (ফোল্ডার-তালিকা / h5ai)", color = TvText, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp)) }
-        item { ProField(newServerName, { newServerName = it }, "সার্ভারের নাম, যেমন: My FTP") }
+        item { Text("Add your own server (folder index / h5ai)", color = TvText, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp)) }
+        item { ProField(newServerName, { newServerName = it }, "Server name, e.g. My FTP") }
         item {
             ProField(
                 newServerLinks, { newServerLinks = it },
-                "প্রতি লাইনে একটা ক্যাটাগরি লিংক:\nEnglish | http://server/Movies/English/\nhttp://server/TV-Series/",
+                "One category link per line:\nEnglish | http://server/Movies/English/\nhttp://server/TV-Series/",
                 singleLine = false
             )
         }
         item {
-            TvChip("＋ সার্ভার যোগ করুন") {
+            TvChip("＋ Add server") {
                 val err = CustomServerStore.add(context, newServerName, newServerLinks)
                 if (err == null) {
                     newServerName = ""; newServerLinks = ""
-                    Toast.makeText(context, "সার্ভার যোগ হয়েছে", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Server added", Toast.LENGTH_SHORT).show()
                 } else Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
             }
         }
 
-        item { SettingHeader("মুভির তথ্য (TMDB)") }
+        item { SettingHeader("Movie info (TMDB)") }
         item {
             Text(
-                "গল্প, রেটিং, অভিনেতা আর ট্রেলার দেখাতে themoviedb.org-এ বিনামূল্যে অ্যাকাউন্ট খুলে Settings → API থেকে “API Key” এখানে বসান।",
+                "To show plot, rating, cast and trailers, create a free account at themoviedb.org and paste the “API Key” from Settings → API here.",
                 color = TvMuted, fontSize = 12.sp
             )
         }
         item { ProField(tmdbKey, { tmdbKey = it.trim(); prefs.edit().putString("tmdb_key", tmdbKey).apply() }, "TMDB API Key (v3)") }
 
-        item { SettingHeader("প্লেয়ার / সাবটাইটেল") }
+        item { SettingHeader("Player / Subtitles") }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(0.8f to "ছোট", 1f to "মাঝারি", 1.3f to "বড়", 1.6f to "খুব বড়").forEach { (v, l) ->
+                listOf(0.8f to "Small", 1f to "Medium", 1.3f to "Large", 1.6f to "Extra large").forEach { (v, l) ->
                     TvChip(l, selected = subSize == v) { subSize = v; prefs.edit().putFloat("sub_scale", v).apply() }
                 }
             }
         }
-        item { SettingSwitch("সাবটাইটেলের পেছনে কালো বক্স", "পড়তে সহজ হয়", subBg) { subBg = it; prefs.edit().putBoolean("sub_bg", it).apply() } }
+        item { SettingSwitch("Black box behind subtitles", "Easier to read", subBg) { subBg = it; prefs.edit().putBoolean("sub_bg", it).apply() } }
 
-        item { SettingHeader("ডাউনলোড") }
+        item { SettingHeader("Downloads") }
         item {
-            SettingSwitch("ডাউনলোড চালু", "মুভির পেজে Download বাটন দেখাবে", downloadsEnabled) {
+            SettingSwitch("Downloads enabled", "Show a Download button on movie pages", downloadsEnabled) {
                 downloadsEnabled = it; prefs.edit().putBoolean("downloads_enabled", it).apply()
             }
         }
         item {
-            SettingSwitch("শুধু MP4/MKV ডাউনলোড", "অন্য ফরম্যাট বাদ যাবে", downloadOnlyMp4Mkv) {
+            SettingSwitch("MP4/MKV only", "Other formats are skipped", downloadOnlyMp4Mkv) {
                 downloadOnlyMp4Mkv = it; prefs.edit().putBoolean("download_only_mp4_mkv", it).apply()
             }
         }
         item {
-            SettingSwitch("শুধু Wi-Fi-তে ডাউনলোড", "মোবাইল ডাটায় ডাউনলোড শুরু হবে না", wifiOnly) {
+            SettingSwitch("Download on Wi-Fi only", "Won't download on mobile data", wifiOnly) {
                 wifiOnly = it; prefs.edit().putBoolean("wifi_only_downloads", it).apply()
             }
         }
-        item { SettingButton("ডাউনলোড তালিকা", "চলমান ও অপেক্ষমাণ ডাউনলোড", onOpenDownloads) }
-        item { SettingButton("ডাউনলোড করা ভিডিও (অফলাইন)", "ইন্টারনেট ছাড়াই দেখুন", onOpenDownloaded) }
+        item { SettingButton("Download queue", "Active and queued downloads", onOpenDownloads) }
+        item { SettingButton("Downloaded videos (offline)", "Watch without internet", onOpenDownloaded) }
 
-        item { SettingHeader("জায়গা ও ব্যাকআপ") }
+        item { SettingHeader("Storage & backup") }
         item {
-            SettingButton("ক্যাশ মুছুন", if (cacheSize >= 0) "পোস্টার ও অস্থায়ী ফাইল: ${formatBytes(cacheSize)}" else "হিসাব হচ্ছে…") {
+            SettingButton("Clear cache", if (cacheSize >= 0) "Posters & temp files: ${formatBytes(cacheSize)}" else "Calculating…") {
                 scope.launch {
                     withContext(Dispatchers.IO) { clearCaches(context) }
                     cacheSize = withContext(Dispatchers.IO) { cacheBytes(context) }
-                    Toast.makeText(context, "ক্যাশ মুছে ফেলা হয়েছে", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Cache cleared", Toast.LENGTH_SHORT).show()
                 }
             }
         }
         item {
-            SettingButton("My List, ইতিহাস ও সার্ভারের ব্যাকআপ", "ফাইল হিসেবে সেভ/শেয়ার করুন (অন্য ফোন বা TV-তে নিতে)") {
+            SettingButton("Back up My List, history & servers", "Save/share as a file (to move to another phone or TV)") {
                 try {
                     val dir = File(context.cacheDir, "backup").apply { mkdirs() }
                     val f = File(dir, "mboxpro-backup.json").apply { writeText(exportBackup(context)) }
@@ -1104,38 +1114,38 @@ internal fun ProSettingsScreen(onBack: () -> Unit, onOpenDownloads: () -> Unit, 
                         Intent.createChooser(
                             Intent(Intent.ACTION_SEND).setType("application/json").putExtra(Intent.EXTRA_STREAM, uri)
                                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
-                            "ব্যাকআপ সেভ করুন"
+                            "Save backup"
                         )
                     )
                 } catch (e: Exception) {
-                    Toast.makeText(context, "ব্যাকআপ তৈরি করা যায়নি: ${e.message}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Couldn't create backup: ${e.message}", Toast.LENGTH_SHORT).show()
                 }
             }
         }
-        item { SettingButton("ব্যাকআপ থেকে ফেরত আনুন", "আগে সেভ করা mboxpro-backup.json বেছে নিন") { importer.launch(arrayOf("application/json", "text/*", "*/*")) } }
+        item { SettingButton("Restore from backup", "Pick a saved mboxpro-backup.json") { importer.launch(arrayOf("application/json", "text/*", "*/*")) } }
 
-        item { SettingHeader("ফোন ↔ TV") }
+        item { SettingHeader("Phone ↔ TV") }
         item {
             if (isTvDevice(context)) TvPhoneRemoteCard()
-            else Text("ভিডিও চালানোর সময় প্লেয়ারের ⋮ মেনু → “TV-তে পাঠান” চাপুন। TV-তে MBox Pro খোলা থাকতে হবে, একই Wi-Fi-তে।", color = TvMuted, fontSize = 13.sp)
+            else Text("While playing, open the player ⋮ menu → “Send to TV”. MBox Pro must be open on the TV, on the same Wi-Fi.", color = TvMuted, fontSize = 13.sp)
         }
 
-        item { SettingHeader("অ্যাপ") }
+        item { SettingHeader("App") }
         item {
             SettingButton(
-                if (Updater.progress >= 0f) "আপডেট ডাউনলোড হচ্ছে… ${(Updater.progress * 100).toInt()}%" else "আপডেট চেক করুন",
-                "বর্তমান সংস্করণ: v${BuildConfigInfo.versionName}" + if (updateMsg.isNotBlank()) "\n$updateMsg" else ""
+                if (Updater.progress >= 0f) "Downloading update… ${(Updater.progress * 100).toInt()}%" else "Check for updates",
+                "Current version: v${BuildConfigInfo.versionName}" + if (updateMsg.isNotBlank()) "\n$updateMsg" else ""
             ) {
                 scope.launch {
-                    updateMsg = "চেক হচ্ছে…"
+                    updateMsg = "Checking…"
                     val info = Updater.check(context, manual = true)
-                    updateMsg = if (info != null) "নতুন সংস্করণ v${info.version} — ডাউনলোড শুরু হলো" else Updater.message
+                    updateMsg = if (info != null) "New version v${info.version} — download started" else Updater.message
                     if (info != null) Updater.downloadAndInstall(context, info)
                 }
             }
         }
         if (crash != null) {
-            item { SettingButton("শেষ crash রিপোর্ট শেয়ার", crash.lines().getOrNull(1).orEmpty()) { CrashReporter.share(context, crash) } }
+            item { SettingButton("Share last crash report", crash.lines().getOrNull(1).orEmpty()) { CrashReporter.share(context, crash) } }
         }
         item { Spacer(Modifier.height(20.dp)) }
     }
@@ -1153,16 +1163,16 @@ internal fun PinPromptHost() {
         Column(
             Modifier.fillMaxWidth(0.85f).clip(RoundedCornerShape(20.dp)).background(TvPanel).clickable(enabled = false) {}.padding(22.dp)
         ) {
-            Text("🔒 “$target” প্রোফাইলের PIN", color = TvText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text("🔒 PIN for “$target”", color = TvText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(12.dp))
-            ProField(pin, { pin = it.filter { ch -> ch.isDigit() }.take(6); wrong = false }, "PIN লিখুন")
-            if (wrong) Text("ভুল PIN", color = Color(0xFFFF8A9A), fontSize = 13.sp)
+            ProField(pin, { pin = it.filter { ch -> ch.isDigit() }.take(6); wrong = false }, "Enter PIN")
+            if (wrong) Text("Wrong PIN", color = Color(0xFFFF8A9A), fontSize = 13.sp)
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TvChip("খুলুন", selected = true) {
+                TvChip("Unlock", selected = true) {
                     if (ProfileStore.checkPin(target, pin)) { ProfileStore.select(context, target); ProfileStore.pinPrompt = null } else wrong = true
                 }
-                TvChip("বাতিল") { ProfileStore.pinPrompt = null }
+                TvChip("Cancel") { ProfileStore.pinPrompt = null }
             }
         }
     }

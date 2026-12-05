@@ -7,6 +7,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -326,9 +327,10 @@ fun MobileProApp() {
         prefs.edit().putString("selected_server", server.id).apply()
         folderStack = emptyList()
         tab = MTab.HOME
-        Toast.makeText(context, "সার্ভার: ${server.name}", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, "Server: ${server.name}", Toast.LENGTH_SHORT).show()
     }
 
+    ExitConfirmHandler(enabled = !(playQueue.isNotEmpty() || webPageUrl != null || overlay != null || serverPicker || folderStack.isNotEmpty() || tab != MTab.HOME))
     BackHandler(enabled = playQueue.isNotEmpty() || webPageUrl != null || overlay != null || serverPicker || folderStack.isNotEmpty() || tab != MTab.HOME) {
         when {
             playQueue.isNotEmpty() -> playQueue = emptyList()
@@ -401,7 +403,7 @@ fun MobileProApp() {
                     MTab.WATCHLIST -> MobileGrid(
                         title = "My List",
                         items = favorites,
-                        empty = "এখনো কিছু যোগ করা হয়নি।\nকোনো মুভিতে + My List চাপুন।",
+                        empty = "Nothing here yet.\nTap + My List on any movie.",
                         onOpen = { openFolder(it.title, it.url, it.poster, fresh = true) }
                     )
                     MTab.MORE -> MobileMore(
@@ -498,7 +500,7 @@ private fun MobileHome(
                 } else {
                     Box(Modifier.fillMaxWidth().height(300.dp).statusBarsPadding(), contentAlignment = Alignment.Center) {
                         if (loading) CircularProgressIndicator(color = TvAccent)
-                        else Text("কিছু পাওয়া যায়নি — অন্য সার্ভার বেছে দেখুন", color = TvMuted)
+                        else Text("Nothing found — try another server", color = TvMuted)
                     }
                 }
             }
@@ -525,7 +527,7 @@ private fun MobileHome(
                 }
             }
             if (NewEpisodes.items.isNotEmpty()) {
-                item { MRowTitle("🆕 নতুন এপিসোড এসেছে") }
+                item { MRowTitle("🆕 New episodes") }
                 item {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
                         items(NewEpisodes.items.toList()) { r ->
@@ -569,6 +571,21 @@ private fun MobileHome(
             Text("MBox", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
             Text(" Pro", color = TvAccent, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
             Spacer(Modifier.weight(1f))
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(20.dp))
+                    .clickable { onServerClick() }
+                    .padding(start = 4.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ServerLogo(currentServer, 26.dp)
+                Spacer(Modifier.width(6.dp))
+                Text(currentServer.name, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 96.dp))
+                Icon(Icons.Filled.KeyboardArrowDown, null, tint = Color.White, modifier = Modifier.size(18.dp))
+            }
+            Spacer(Modifier.width(8.dp))
             MRoundIcon(Icons.Filled.Download) { onDownloads() }
             Spacer(Modifier.width(8.dp))
             MRoundIcon(Icons.Filled.Search) { onSearch() }
@@ -616,7 +633,7 @@ private fun MobileCategoryRow(cat: Category, onCategory: (Category) -> Unit, onO
             cached == null -> Row(Modifier.padding(start = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 repeat(3) { Box(Modifier.width(118.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp)).shimmer()) }
             }
-            cached.isEmpty() -> Text("কিছু পাওয়া যায়নি", color = TvMuted, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp))
+            cached.isEmpty() -> Text("Nothing found", color = TvMuted, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp))
             else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
                 items(cached) { e ->
                     TvPosterCard(e.name, e.url, null, if (looksLikeSeries(cat.name)) "SERIES" else "MOVIE", Modifier.width(118.dp)) {
@@ -670,7 +687,7 @@ private fun MobileSearch(onOpen: (SearchHit) -> Unit, onPlay: (SearchHit) -> Uni
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column {
                 Text("Search", color = TvText, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
-                Text("সার্ভার: ${currentServer.name}", color = TvMuted, fontSize = 13.sp)
+                Text("Server: ${currentServer.name}", color = TvMuted, fontSize = 13.sp)
                 Spacer(Modifier.height(14.dp))
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(TvCard)
@@ -690,7 +707,7 @@ private fun MobileSearch(onOpen: (SearchHit) -> Unit, onPlay: (SearchHit) -> Uni
                         keyboardActions = KeyboardActions(onSearch = { submitted = query.trim() }),
                         modifier = Modifier.weight(1f),
                         decorationBox = { inner ->
-                            if (query.isEmpty()) Text("মুভি, সিরিজ খুঁজুন…", color = TvMuted, fontSize = 16.sp)
+                            if (query.isEmpty()) Text("Search movies, series…", color = TvMuted, fontSize = 16.sp)
                             inner()
                         }
                     )
@@ -702,7 +719,7 @@ private fun MobileSearch(onOpen: (SearchHit) -> Unit, onPlay: (SearchHit) -> Uni
                 }
                 Spacer(Modifier.height(12.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item { TvChip(if (allServers) "🌐 সব সার্ভার" else "📍 এই সার্ভার", selected = allServers) { allServers = !allServers } }
+                    item { TvChip(if (allServers) "🌐 All servers" else "📍 This server", selected = allServers) { allServers = !allServers } }
                     items(listOf("All", "Movies", "Series")) { f -> TvChip(f, selected = filter == f) { filter = f } }
                 }
                 Spacer(Modifier.height(6.dp))
@@ -710,10 +727,10 @@ private fun MobileSearch(onOpen: (SearchHit) -> Unit, onPlay: (SearchHit) -> Uni
                     Row(Modifier.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(color = TvAccent, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(10.dp))
-                        Text("খোঁজা হচ্ছে…", color = TvMuted)
+                        Text("Searching…", color = TvMuted)
                     }
                 } else if (submitted.isNotBlank()) {
-                    Text("“$submitted” — ${shown.size}টি ফলাফল", color = TvText, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 10.dp))
+                    Text("“$submitted” — ${shown.size} results", color = TvText, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 10.dp))
                 }
             }
         }
@@ -741,7 +758,7 @@ private fun MobileExplore(onCategory: (Category) -> Unit, onServer: (MediaServer
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column {
                 Text("Explore", color = TvText, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
-                Text("${currentServer.name} — সব ক্যাটাগরি", color = TvMuted, fontSize = 13.sp)
+                Text("${currentServer.name} — all categories", color = TvMuted, fontSize = 13.sp)
             }
         }
         items(categories, key = { "c" + it.url }) { c ->
@@ -760,7 +777,7 @@ private fun MobileExplore(onCategory: (Category) -> Unit, onServer: (MediaServer
             }
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Text("সার্ভার", color = TvText, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp))
+            Text("Server", color = TvText, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp))
         }
         items(servers, key = { "s" + it.id }, span = { GridItemSpan(maxLineSpan) }) { s -> ServerRow(s) { onServer(s) } }
     }
@@ -784,7 +801,7 @@ private fun ServerRow(s: MediaServer, onClick: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(s.name, color = TvText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${s.categories.size} ক্যাটাগরি   ", color = TvMuted, fontSize = 12.sp)
+                Text("${s.categories.size} categories   ", color = TvMuted, fontSize = 12.sp)
                 ServerStatusDot(s.id)
             }
         }
@@ -808,7 +825,7 @@ private fun ServerPickerSheet(onPick: (MediaServer) -> Unit, onDismiss: () -> Un
         ) {
             Box(Modifier.align(Alignment.CenterHorizontally).width(40.dp).height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f)))
             Spacer(Modifier.height(12.dp))
-            Text("সার্ভার বেছে নিন", color = TvText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("Choose a server", color = TvText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(12.dp))
             LazyColumn(Modifier.height(460.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(servers) { s -> ServerRow(s) { onPick(s) } }
@@ -844,7 +861,7 @@ private fun MobileMore(onDownloaded: () -> Unit, onSettings: () -> Unit, onDownl
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(16.dp).verticalScrollSafe()) {
         Text("More", color = TvText, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
         Spacer(Modifier.height(12.dp))
-        Text("কে দেখছে?", color = TvMuted, fontSize = 13.sp)
+        Text("Who's watching?", color = TvMuted, fontSize = 13.sp)
         Spacer(Modifier.height(8.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(ProfileStore.profiles.toList()) { p ->
@@ -860,17 +877,17 @@ private fun MobileMore(onDownloaded: () -> Unit, onSettings: () -> Unit, onDownl
             ServerLogo(currentServer, 46.dp)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text("বর্তমান সার্ভার", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
+                Text("Current server", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
                 Text(currentServer.name, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             }
-            Text("বদলান", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.2f)).clickable { onServers() }.padding(horizontal = 14.dp, vertical = 8.dp))
+            Text("Change", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.2f)).clickable { onServers() }.padding(horizontal = 14.dp, vertical = 8.dp))
         }
         Spacer(Modifier.height(18.dp))
-        MoreRow(Icons.Filled.Download, "Downloads", "ডাউনলোড তালিকা ও অগ্রগতি", onDownloads)
-        MoreRow(Icons.Filled.PlayArrow, "ডাউনলোড করা ভিডিও", "অফলাইনে দেখুন", onDownloaded)
-        MoreRow(Icons.Filled.Settings, "Settings", "ডাউনলোড ও অন্যান্য সেটিংস", onSettings)
-        MoreRow(Icons.Filled.Close, "Continue Watching মুছুন", "$recentCount টি আইটেম", onClearRecent)
-        MoreRow(Icons.Filled.Info, "MBox Pro", "সংস্করণ ${BuildConfigInfo.versionName}") {}
+        MoreRow(Icons.Filled.Download, "Downloads", "Download queue & progress", onDownloads)
+        MoreRow(Icons.Filled.PlayArrow, "Downloaded videos", "Watch offline", onDownloaded)
+        MoreRow(Icons.Filled.Settings, "Settings", "Downloads & other settings", onSettings)
+        MoreRow(Icons.Filled.Close, "Clear Continue Watching", "$recentCount items", onClearRecent)
+        MoreRow(Icons.Filled.Info, "MBox Pro", "Version ${BuildConfigInfo.versionName}") {}
     }
 }
 
@@ -924,7 +941,7 @@ private fun MobileDetailScreen(
         }
     }
 
-    var sortMode by remember(location.url) { mutableStateOf("নতুন") }
+    var sortMode by remember(location.url) { mutableStateOf("New") }
     var hideWatched by remember(location.url) { mutableStateOf(false) }
     val wv = WatchedStore.version
     val videos = entries.filter { it.isVideo }.filter { !hideWatched || !WatchedStore.isWatched(context, it.url) }
@@ -956,7 +973,7 @@ private fun MobileDetailScreen(
                         Text(prettyTitle(location.title), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            listOf(prettyYear(location.title), if (isSeries) "Series" else "Movie", if (videos.size > 1) "${videos.size} এপিসোড" else "", currentServer.name)
+                            listOf(prettyYear(location.title), if (isSeries) "Series" else "Movie", if (videos.size > 1) "${videos.size} episodes" else "", currentServer.name)
                                 .filter { it.isNotBlank() }.joinToString("  •  "),
                             color = TvMuted,
                             fontSize = 12.sp
@@ -981,11 +998,11 @@ private fun MobileDetailScreen(
                         Spacer(Modifier.height(10.dp))
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        DetailAction(if (isFavorite) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder, if (isFavorite) "My List-এ আছে" else "My List", Modifier.weight(1f), onToggleFavorite)
+                        DetailAction(if (isFavorite) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder, if (isFavorite) "In My List" else "My List", Modifier.weight(1f), onToggleFavorite)
                         if (videos.isNotEmpty() && downloadsEnabled) {
-                            DetailAction(Icons.Filled.Download, if (videos.size > 1) "সব ডাউনলোড" else "Download", Modifier.weight(1f)) {
+                            DetailAction(Icons.Filled.Download, if (videos.size > 1) "Download all" else "Download", Modifier.weight(1f)) {
                                 videos.forEach { DownloadQueueManager.enqueue(context, it) }
-                                Toast.makeText(context, "${videos.size}টি ভিডিও ডাউনলোড তালিকায়", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "${videos.size} videos added to downloads", Toast.LENGTH_SHORT).show()
                             }
                         }
                     }
@@ -1001,14 +1018,14 @@ private fun MobileDetailScreen(
                 }
             } else if (error.isNotBlank() && entries.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text("সমস্যা: $error", color = Color(0xFFFF8A9A), fontSize = 13.sp, modifier = Modifier.padding(16.dp))
+                    Text("Error: $error", color = Color(0xFFFF8A9A), fontSize = 13.sp, modifier = Modifier.padding(16.dp))
                 }
             } else if (entries.isEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) { Text("এখানে কিছু নেই", color = TvMuted, modifier = Modifier.padding(16.dp)) }
+                item(span = { GridItemSpan(maxLineSpan) }) { Text("Nothing here", color = TvMuted, modifier = Modifier.padding(16.dp)) }
             }
 
             if (videos.size > 1 || (videos.size == 1 && folders.isEmpty())) {
-                item(span = { GridItemSpan(maxLineSpan) }) { MRowTitle(if (videos.size > 1) "এপিসোড (${videos.size})" else "ভিডিও ফাইল") }
+                item(span = { GridItemSpan(maxLineSpan) }) { MRowTitle(if (videos.size > 1) "Episodes (${videos.size})" else "Video files") }
                 videos.forEachIndexed { i, v ->
                     item(span = { GridItemSpan(maxLineSpan) }, key = "v" + v.url) {
                         Row(
@@ -1040,7 +1057,7 @@ private fun MobileDetailScreen(
                                     Icons.Filled.Download, "Download", tint = TvMuted,
                                     modifier = Modifier.size(34.dp).clip(CircleShape).clickable {
                                         DownloadQueueManager.enqueue(context, v)
-                                        Toast.makeText(context, "ডাউনলোড তালিকায় যোগ হয়েছে", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, "Added to downloads", Toast.LENGTH_SHORT).show()
                                     }.padding(6.dp)
                                 )
                             }
@@ -1056,7 +1073,7 @@ private fun MobileDetailScreen(
                 }
             }
             if (folders.isNotEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) { MRowTitle(if (videos.isEmpty()) "সব (${folders.count { !it.name.startsWith("»") }})" else "আরও") }
+                item(span = { GridItemSpan(maxLineSpan) }) { MRowTitle(if (videos.isEmpty()) "All (${folders.count { !it.name.startsWith("»") }})" else "More") }
                 if (folders.size > 3) item(span = { GridItemSpan(maxLineSpan) }) { SortChips(sortMode, hideWatched, { sortMode = it }, { hideWatched = it }) }
                 items(folders, key = { "f" + it.url }) { f ->
                     Box(Modifier.padding(horizontal = 4.dp)) {
@@ -1113,7 +1130,7 @@ internal fun ResumeProgressBar(url: String, modifier: Modifier = Modifier) {
 internal fun ResumeRemainingText(url: String) {
     val context = LocalContext.current
     val p = remember(url) { ResumeStore.progress(context, url) } ?: return
-    Text("${p.second} মিনিট বাকি", color = TvMuted, fontSize = 11.sp)
+    Text("${p.second} min left", color = TvMuted, fontSize = 11.sp)
 }
 
 private fun Modifier.verticalScrollSafe(): Modifier = composed {

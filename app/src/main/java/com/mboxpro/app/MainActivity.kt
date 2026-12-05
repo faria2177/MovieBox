@@ -427,12 +427,12 @@ internal object DownloadQueueManager {
     fun enqueue(context: Context, video: MediaEntry) {
         ensureLoaded(context)
         if (!downloadsEnabled) {
-            Toast.makeText(context, "Settings থেকে ডাউনলোড বন্ধ করা আছে।", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Downloads are turned off in Settings.", Toast.LENGTH_SHORT).show()
             return
         }
         val lower = video.url.substringBefore("?").lowercase()
         if (downloadOnlyMp4Mkv && !(lower.endsWith(".mp4") || lower.endsWith(".mkv"))) {
-            Toast.makeText(context, "Settings অনুযায়ী শুধু MP4 ও MKV ফাইল ডাউনলোড অনুমোদিত।", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Only MP4 and MKV downloads are allowed (see Settings).", Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -440,13 +440,13 @@ internal object DownloadQueueManager {
         if (existingIndex >= 0) {
             val existing = tasks[existingIndex]
             if (existing.status == DownloadStatus.COMPLETED) {
-                Toast.makeText(context, "এই ফাইলটি ইতিমধ্যে ডাউনলোড সম্পন্ন হয়েছে।", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "This file is already downloaded.", Toast.LENGTH_SHORT).show()
                 return
             }
             if (existing.status == DownloadStatus.PAUSED || existing.status == DownloadStatus.FAILED) {
                 resumeOrStartSingle(context, existing.id)
             } else {
-                Toast.makeText(context, "ফাইলটি ডাউনলোড লিস্টে আছে।", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "This file is already in the download list.", Toast.LENGTH_SHORT).show()
             }
             return
         }
@@ -461,7 +461,7 @@ internal object DownloadQueueManager {
         )
         tasks.add(item)
         persist(context)
-        Toast.makeText(context, "ডাউনলোড লিস্টে যুক্ত হয়েছে: $cleanName", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, "Added to downloads: $cleanName", Toast.LENGTH_SHORT).show()
         startNextIfIdle(context)
     }
 
@@ -500,9 +500,9 @@ internal object DownloadQueueManager {
 
         val target = tasks[targetIdx]
         if (target.status != DownloadStatus.COMPLETED && wifiOnlyDownloads(context) && !isOnWifiOrEthernet(context)) {
-            tasks[targetIdx] = target.copy(status = DownloadStatus.PAUSED, errorMessage = "Wi-Fi-এর অপেক্ষায় (Settings → শুধু Wi-Fi)")
+            tasks[targetIdx] = target.copy(status = DownloadStatus.PAUSED, errorMessage = "Waiting for Wi-Fi (Settings → Wi-Fi only)")
             persist(context)
-            Toast.makeText(context, "শুধু Wi-Fi-তে ডাউনলোড চালু আছে — Wi-Fi সংযোগ দিন", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Wi-Fi-only downloads is on — connect to Wi-Fi", Toast.LENGTH_SHORT).show()
             return
         }
         if (target.status != DownloadStatus.COMPLETED) {
@@ -624,7 +624,7 @@ internal object DownloadQueueManager {
                 }
                 persist(appCtx)
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(appCtx, "সম্পন্ন: Movies/MBox Pro/${taskSnapshot.fileName}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(appCtx, "Done: Movies/MBox Pro/${taskSnapshot.fileName}", Toast.LENGTH_SHORT).show()
                 }
             } catch (e: Exception) {
                 val msg = e.localizedMessage ?: "Download interrupted"
@@ -980,7 +980,7 @@ internal val builtInServers = listOf(
         categories = listOf(
             Category("Latest", "http://hd.circleftp.net/"),
             Category("Action", "http://hd.circleftp.net/genre/action.html"),
-            Category("🌐 ওয়েবসাইট", "http://hd.circleftp.net/#web")
+            Category("🌐 Website", "http://hd.circleftp.net/#web")
         )
     ),
     MediaServer(
@@ -1019,7 +1019,7 @@ internal val builtInServers = listOf(
         categories = listOf(
             Category("Movies", "https://ctgmovies.com/movies"),
             Category("TV Shows", "https://ctgmovies.com/tv-shows"),
-            Category("🌐 ওয়েবসাইট", "https://ctgmovies.com/#web")
+            Category("🌐 Website", "https://ctgmovies.com/#web")
         )
     ),
     MediaServer(
@@ -1039,7 +1039,7 @@ internal val builtInServers = listOf(
         categories = listOf(
             Category("Movies", "https://www.ctghall.com/movies"),
             Category("TV Shows", "https://www.ctghall.com/tv-shows"),
-            Category("🌐 ওয়েবসাইট", "https://www.ctghall.com/#web")
+            Category("🌐 Website", "https://www.ctghall.com/#web")
         )
     ),
     MediaServer(
@@ -1210,7 +1210,7 @@ internal object CircleNewApi {
         val pages = d.optJSONObject("pagination")?.optInt("pages", page) ?: page
         if (page < pages) {
             entries += MediaEntry(
-                name = "» আরও দেখুন (পেজ ${page + 1}/$pages)",
+                name = "» Load more (page ${page + 1}/$pages)",
                 url = "$SITE/category/$id?page=${page + 1}",
                 isFolder = true,
                 isVideo = false,
@@ -1365,7 +1365,7 @@ internal object KhulnaplexSite {
         val out = items.toMutableList()
         if (next != null) {
             out += MediaEntry(
-                name = "» আরও দেখুন (পেজ ${pageOf(next)})",
+                name = "» Load more (page ${pageOf(next)})",
                 url = next,
                 isFolder = true,
                 isVideo = false,
@@ -1487,7 +1487,7 @@ internal object CtgHallApi {
                     throw Exception("CTGHALL API HTTP $code${if (!body.isNullOrBlank()) " — $body" else ""}")
                 }
                 val text = conn.inputStream.bufferedReader().use { it.readText() }.trim()
-                if (!(text.startsWith("{") || text.startsWith("["))) throw Exception("CTGHALL: JSON আসেনি (${text.take(60)})")
+                if (!(text.startsWith("{") || text.startsWith("["))) throw Exception("CTGHALL: no JSON received (${text.take(60)})")
                 return if (text.startsWith("[")) JSONArray(text) else JSONObject(text)
             } finally {
                 conn.disconnect()
@@ -1513,7 +1513,7 @@ internal object CtgHallApi {
             when {
                 path == "/movies" || path == "/tv-shows" -> list(url, timeoutMs).let { (items, next) ->
                     if (next == null) items else items + MediaEntry(
-                        name = "» আরও দেখুন (পেজ ${pageOf(next)})",
+                        name = "» Load more (page ${pageOf(next)})",
                         url = next,
                         isFolder = true,
                         isVideo = false,
@@ -1740,10 +1740,10 @@ internal object GenericHtmlSite {
         val next = doc.selectFirst("a[rel=next]")?.absUrl("href")
             ?: doc.select("a[href]").firstOrNull {
                 val t = it.text().trim().lowercase()
-                t == "next" || t.startsWith("next ") || t == "»" || t == "›" || t.contains("পরবর্তী")
+                t == "next" || t.startsWith("next ") || t == "»" || t == "›" || t.contains("Next")
             }?.absUrl("href")
         if (!next.isNullOrBlank() && next.substringBefore("#").trimEnd('/') != self) {
-            out += MediaEntry(name = "» আরও দেখুন", url = next, isFolder = true, isVideo = false, isImage = false, sourceOrder = 0)
+            out += MediaEntry(name = "» Load more", url = next, isFolder = true, isVideo = false, isImage = false, sourceOrder = 0)
         }
 
         // পোস্টার + ভিডিও
@@ -1853,7 +1853,7 @@ internal object NaturalBdApi {
                 }
                 val text = conn.inputStream.bufferedReader().use { it.readText() }.trim()
                 if (!(text.startsWith("{") || text.startsWith("["))) {
-                    throw Exception("JSON-এর বদলে অন্য পেজ এসেছে (${text.take(60)})")
+                    throw Exception("Got a web page instead of JSON (${text.take(60)})")
                 }
                 return if (text.startsWith("[")) JSONArray(text) else JSONObject(text)
             } finally {
@@ -1942,7 +1942,7 @@ internal object NaturalBdApi {
         val out = items.toMutableList()
         if (next != null) {
             val page = (query(next)["offset"]?.toIntOrNull() ?: 0) / PAGE_SIZE + 1
-            out += MediaEntry(name = "» আরও দেখুন (পেজ $page)", url = next, isFolder = true, isVideo = false, isImage = false, sourceOrder = 0)
+            out += MediaEntry(name = "» Load more (page $page)", url = next, isFolder = true, isVideo = false, isImage = false, sourceOrder = 0)
         }
         return out
     }
@@ -2774,7 +2774,7 @@ fun MBoxProApp() {
             tab == "FAVORITES" -> TrendingOrSavedScreen(
                 screenTitle = "My Favorites",
                 items = favorites,
-                emptyMessage = "এখনও কোনো মুভি ফেভারিট লিস্টে যোগ করা হয়নি।",
+                emptyMessage = "No favorites yet.",
                 onOpen = { stack = emptyList(); openFolder(it.title, it.url, it.poster) }
             )
 
@@ -2802,7 +2802,7 @@ fun MBoxProApp() {
                         appContext.getSharedPreferences("mboxpro_settings", Context.MODE_PRIVATE)
                             .edit().putString("selected_server", server.id).apply()
                         goHomeDirectly()
-                        Toast.makeText(appContext, "সার্ভার পরিবর্তন: ${server.name}", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(appContext, "Server changed: ${server.name}", Toast.LENGTH_SHORT).show()
                     }
                 }
             )
@@ -2871,7 +2871,7 @@ internal fun SettingsScreen(
                 .padding(16.dp)
         ) {
             Text("Theme Mode", color = primaryText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            Text("Day (Light) এবং Dark মোডের সাথে স্ট্যাটাস বার স্বয়ংক্রিয়ভাবে মানিয়ে নেবে।", color = textMuted, fontSize = 12.sp)
+            Text("The status bar adapts automatically to Light and Dark mode.", color = textMuted, fontSize = 12.sp)
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(
@@ -2926,7 +2926,7 @@ internal fun SettingsScreen(
                 .padding(16.dp)
         ) {
             Text("Background & Font Color", color = primaryText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            Text("গ্লাস UI ঠিক রেখে ব্যাকগ্রাউন্ড ও ফন্টের রঙ পরিবর্তন করুন।", color = textMuted, fontSize = 12.sp)
+            Text("Change background and text colors while keeping the glass UI.", color = textMuted, fontSize = 12.sp)
             Spacer(Modifier.height(14.dp))
 
             bgPalettes.forEach { palette ->
@@ -2982,13 +2982,13 @@ internal fun SettingsScreen(
                 .padding(16.dp)
         ) {
             Text("Download Settings", color = primaryText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            Text("সেভ লোকেশন: Internal Storage / Movies / MBox Pro", color = textMuted, fontSize = 12.sp)
+            Text("Save location: Internal Storage / Movies / MBox Pro", color = textMuted, fontSize = 12.sp)
             Spacer(Modifier.height(12.dp))
 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Enable Video Downloads", color = primaryText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text("মুভি ফাইলে ডাউনলোড বাটন সক্রিয় রাখুন", color = textMuted, fontSize = 11.sp)
+                    Text("Show the download button on movie files", color = textMuted, fontSize = 11.sp)
                 }
                 Switch(
                     checked = downloadsEnabled,
@@ -3004,7 +3004,7 @@ internal fun SettingsScreen(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Only MP4 & MKV Files", color = primaryText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text("অন্যান্য ফরম্যাট ডাউনলোড ব্লক রাখুন", color = textMuted, fontSize = 11.sp)
+                    Text("Block downloads of other formats", color = textMuted, fontSize = 11.sp)
                 }
                 Switch(
                     checked = downloadOnlyMp4Mkv,
@@ -3068,7 +3068,7 @@ internal fun DownloadQueueScreen(onBack: () -> Unit) {
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text("Downloads", color = primaryText, fontSize = 23.sp, fontWeight = FontWeight.Black)
-                Text("Movies/MBox Pro • একসাথে ১টি ডাউনলোড চলবে", color = textMuted, fontSize = 11.sp)
+                Text("Movies/MBox Pro • 1 download at a time", color = textMuted, fontSize = 11.sp)
             }
         }
 
@@ -3076,7 +3076,7 @@ internal fun DownloadQueueScreen(onBack: () -> Unit) {
 
         if (tasks.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("এখনও কোনো ডাউনলোড লিস্টে যোগ করা হয়নি।", color = textMuted, fontSize = 13.sp)
+                Text("No downloads yet.", color = textMuted, fontSize = 13.sp)
             }
         } else {
             LazyColumn(
@@ -3114,7 +3114,7 @@ internal fun DownloadQueueScreen(onBack: () -> Unit) {
                                         val pct = if (task.totalBytes > 0L) " (${(progress * 100).toInt()}%)" else ""
                                         "Downloading • ${formatBytes(task.downloadedBytes)} / ${if (task.totalBytes > 0L) formatBytes(task.totalBytes) else "..."}$pct"
                                     }
-                                    DownloadStatus.QUEUED -> "Queued • অপেক্ষায় আছে"
+                                    DownloadStatus.QUEUED -> "Queued • waiting"
                                     DownloadStatus.PAUSED -> {
                                         val note = if (task.errorMessage.isNotBlank()) " • ${task.errorMessage}" else ""
                                         "Paused • ${formatBytes(task.downloadedBytes)}$note"
@@ -3597,7 +3597,7 @@ internal fun ServerSwitcher(onServerChange: (MediaServer) -> Unit) {
             modifier = Modifier.background(cardDark)
         ) {
             Text(
-                "সার্ভার বেছে নিন",
+                "Choose a server",
                 color = textMuted,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
@@ -3610,7 +3610,7 @@ internal fun ServerSwitcher(onServerChange: (MediaServer) -> Unit) {
                     text = {
                         Column {
                             Text(server.name, color = primaryText, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                            Text("${server.categories.size} ক্যাটাগরি", color = textMuted, fontSize = 11.sp)
+                            Text("${server.categories.size} categories", color = textMuted, fontSize = 11.sp)
                         }
                     },
                     trailingIcon = {
@@ -3900,7 +3900,7 @@ internal fun MediaDetailsScreen(
                             decorationBox = { inner ->
                                 Box {
                                     if (folderTitleQuery.isEmpty()) {
-                                        Text("শুধু এই ফোল্ডারের টাইটেল খুঁজুন...", color = textMuted, fontSize = 13.sp)
+                                        Text("Search titles in this folder...", color = textMuted, fontSize = 13.sp)
                                     }
                                     inner()
                                 }
@@ -3938,8 +3938,8 @@ internal fun MediaDetailsScreen(
                     Text("Server error: $error", color = Color(0xFFFF7777), fontSize = 13.sp)
                 } else if (filteredFolders.isEmpty() && videos.isEmpty()) {
                     Text(
-                        if (normalizedQuery.isNotBlank()) "\"$folderTitleQuery\" নামে এই ফোল্ডারে কোনো টাইটেল পাওয়া যায়নি।"
-                        else "এই ফোল্ডারে কোনো কনটেন্ট পাওয়া যায়নি।",
+                        if (normalizedQuery.isNotBlank()) "No titles matching \"$folderTitleQuery\" in this folder."
+                        else "Nothing found in this folder.",
                         color = textMuted,
                         fontSize = 13.sp
                     )
@@ -4175,7 +4175,7 @@ internal fun SearchScreen(onOpenFolder: (SearchHit) -> Unit, onPlayVideo: (Searc
         } else if (searched && results.isEmpty()) {
             Text("No matching title found in the configured ISP folders.", color = textMuted, fontSize = 13.sp, modifier = Modifier.padding(top = 20.dp))
         } else if (!searched) {
-            Text("Tip: যেকোনো ফোল্ডারের ভেতরে ঢুকে ওপরের সার্চ আইকন থেকে শুধু সেই ফোল্ডারের টাইটেলও খুঁজতে পারবেন।", color = textMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 18.dp))
+            Text("Tip: inside any folder, use the search icon at the top to search just that folder.", color = textMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 18.dp))
         } else {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 12.dp)) {
                 Text("${results.size} result(s)", color = textMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
@@ -4271,7 +4271,7 @@ internal fun BrowseScreen(
 internal fun TrendingOrSavedScreen(
     screenTitle: String,
     items: List<Recommendation>,
-    emptyMessage: String = "লোড হচ্ছে...",
+    emptyMessage: String = "Loading...",
     onOpen: (Recommendation) -> Unit
 ) {
     Column(Modifier.fillMaxSize().appSurfaceBackground().verticalScroll(rememberScrollState()).padding(bottom = 100.dp)) {
@@ -4475,7 +4475,7 @@ internal fun SiteWebScreen(url: String, onPlayMedia: ((String, String?) -> Unit)
                     putExtra(Intent.EXTRA_SUBJECT, "Page source: ${wv.url}")
                     putExtra(Intent.EXTRA_TEXT, text)
                 }
-                context.startActivity(Intent.createChooser(send, "পেজ সোর্স শেয়ার করুন"))
+                context.startActivity(Intent.createChooser(send, "Share page source"))
             } catch (e: Exception) {
                 Toast.makeText(context, "Share failed: ${e.message}", Toast.LENGTH_LONG).show()
             }
@@ -4593,7 +4593,7 @@ internal fun SiteWebScreen(url: String, onPlayMedia: ((String, String?) -> Unit)
             ) {
                 Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("MBox প্লেয়ারে চালান", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text("Play in MBox player", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             }
         }
 
@@ -4728,7 +4728,7 @@ internal fun VideoPlayerScreen(url: String, title: String, onBack: () -> Unit) {
                     else -> null
                 }
             if (mime == null) {
-                playerError = "এই subtitle format সমর্থিত নয়। .srt অথবা .vtt ফাইল নির্বাচন করুন।"
+                playerError = "Unsupported subtitle format. Choose a .srt or .vtt file."
             } else {
                 val position = player.currentPosition
                 val wasPlaying = player.playWhenReady

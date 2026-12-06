@@ -17,20 +17,24 @@ internal object IhubSite {
     fun posterHint(url: String): String? = posterHints[url]
 
     val categories = listOf(
-        Category("Featured", BASE),
-        Category("Movies", "${BASE}movies.html"),
+        Category("Movies", "${BASE}movies/filter"),
         Category("TV Series", "${BASE}tv-series.html"),
-        Category("Trending", "${BASE}type/trending"),
+        Category("Featured", BASE),
         Category("2026", "${BASE}year/2026.html"),
         Category("2025", "${BASE}year/2025.html"),
-        Category("Live TV", "${BASE}live-tv.html"),
+        Category("Action", "${BASE}genre/action.html"),
+        Category("Drama", "${BASE}genre/drama.html"),
+        Category("Thriller", "${BASE}genre/thriller.html"),
+        Category("Comedy", "${BASE}genre/comedy.html"),
+        Category("Romance", "${BASE}genre/romance.html"),
+        Category("Horror", "${BASE}genre/horror.html"),
         Category("🌐 Website", "${BASE}#web")
     )
 
     private fun host(url: String) = try { URL(url).host.lowercase().removePrefix("www.") } catch (_: Exception) { "" }
     fun handles(url: String) = host(url) == "ihub.live" && !url.endsWith("#web")
 
-    private val itemPath = Regex("/(watch|live-tv)/[^'\"#?]+\\.html")
+    private val itemPath = Regex("/watch/[^'\"#?]+\\.html")
     private val mediaRegex = Regex("(https?:)?//[^\\s\"'<>\\\\]+?\\.(m3u8|mp4|mkv|m4v|webm)(\\?[^\\s\"'<>\\\\]*)?", RegexOption.IGNORE_CASE)
 
     private fun bigger(img: String) = img
@@ -43,14 +47,50 @@ internal object IhubSite {
             .referrer(BASE).timeout(timeoutMs).followRedirects(true).get()
 
     fun scan(url: String, timeoutMs: Int): Result<List<MediaEntry>> = try {
-        val isItemPage = url.contains("/watch/") || (url.contains("/live-tv/") && !url.contains("/category/"))
-        if (isItemPage) scanItem(url, timeoutMs) else scanList(url, timeoutMs)
+        when {
+            url.contains("/watch/") -> scanItem(url, timeoutMs)
+            url.contains("/tv-series.html") -> scanSeriesAjax(url, timeoutMs)
+            else -> scanList(url, timeoutMs)
+        }
     } catch (e: Exception) {
         Result.failure(e)
     }
 
+    /** Series page fills its grid by POST /filter_tvseries/{page} → {"movie_list": html, "pagination_link": html} */
+    private fun scanSeriesAjax(url: String, timeoutMs: Int): Result<List<MediaEntry>> {
+        val page = Regex("[?&]page=(\\d+)").find(url)?.groupValues?.get(1)?.toIntOrNull() ?: 1
+        val body = Jsoup.connect("${BASE}filter_tvseries/$page")
+            .userAgent("Mozilla/5.0 (Linux; Android 13) Chrome/131 Mobile Safari/537.36")
+            .referrer("${BASE}tv-series.html")
+            .header("X-Requested-With", "XMLHttpRequest")
+            .data("action", "fetch_data")
+            .data("minimum_rating", "1")
+            .data("maximum_rating", "10")
+            .data("sort", "desc")
+            .data("page", page.toString())
+            .ignoreContentType(true)
+            .timeout(timeoutMs)
+            .method(org.jsoup.Connection.Method.POST)
+            .execute().body()
+        val json = org.json.JSONObject(body.trim())
+        val html = "<div>" + json.optString("movie_list") + "</div><div id=pg>" + json.optString("pagination_link") + "</div>"
+        val doc = Jsoup.parse(html, BASE)
+        val out = cardsFrom(doc).toMutableList()
+        val hasNext = doc.select("#pg a[data-ci-pagination-page]").any { (it.attr("data-ci-pagination-page").toIntOrNull() ?: 0) > page }
+        if (hasNext) out += MediaEntry("» Load more (page ${page + 1})", "${BASE}tv-series.html?page=${page + 1}", isFolder = true, isVideo = false, isImage = false, sourceOrder = out.size)
+        return Result.success(out)
+    }
+
     private fun scanList(url: String, timeoutMs: Int): Result<List<MediaEntry>> {
         val doc = get(url, timeoutMs)
+        val out = cardsFrom(doc).toMutableList()
+        val next = doc.selectFirst("a[rel=next], ul.pagination li.active + li a, a.next")
+            ?.absUrl("href")?.takeIf { it.isNotBlank() && it != url && !it.endsWith("#") }
+        if (next != null) out += MediaEntry("» Load more", next, isFolder = true, isVideo = false, isImage = false, sourceOrder = out.size)
+        return Result.success(out)
+    }
+
+    private fun cardsFrom(doc: Document): List<MediaEntry> {
         val out = mutableListOf<MediaEntry>()
         val seen = HashSet<String>()
         var seq = 0
@@ -79,11 +119,7 @@ internal object IhubSite {
             val title = img?.attr("alt")?.takeIf { it.isNotBlank() } ?: a.text()
             add(href, title, img?.absUrl("src"))
         }
-        // next page
-        val next = doc.selectFirst("a[rel=next], ul.pagination li.active + li a, a.next, a:matchesOwn(^\\s*(Next|»|›)\\s*$)")
-            ?.absUrl("href")?.takeIf { it.isNotBlank() && it != url }
-        if (next != null) out += MediaEntry("» Load more", next, isFolder = true, isVideo = false, isImage = false, sourceOrder = seq++)
-        return Result.success(out)
+        return out
     }
 
     private fun scanItem(url: String, timeoutMs: Int): Result<List<MediaEntry>> {

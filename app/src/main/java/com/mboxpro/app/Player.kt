@@ -263,6 +263,7 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
     }
 
     var variantTriedFor by remember { mutableStateOf<String?>(null) }
+    val refererOverride = remember { mutableMapOf<String, String>() }
     val player = remember {
         val renderers = DefaultRenderersFactory(context)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
@@ -303,7 +304,11 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
             CookieManager.getInstance().getCookie("${u.protocol}://${u.host}")?.let { headers["Cookie"] = it }
         } catch (_: Exception) {
         }
-        item.referer?.let { headers["Referer"] = it }
+        val ref = item.referer ?: VideoReferers.get(item.url) ?: refererOverride[item.url]
+        ref?.let {
+            headers["Referer"] = it
+            try { val r = URL(it); headers["Origin"] = "${r.protocol}://${r.host}" } catch (_: Exception) {}
+        }
         httpFactory.setDefaultRequestProperties(headers)
     }
 
@@ -394,6 +399,18 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                // 403 without a Referer: try once more pretending to come from the file's own site
+                val cur = items[index]
+                val http = error.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException
+                if (http?.responseCode == 403 && cur.referer == null && VideoReferers.get(cur.url) == null && !refererOverride.containsKey(cur.url)) {
+                    try {
+                        val u = URL(cur.url)
+                        refererOverride[cur.url] = "${u.protocol}://${u.host}/"
+                        loadCurrent(keepPosition = true)
+                        return
+                    } catch (_: Exception) {
+                    }
+                }
                 buffering = false
                 errorText = "Couldn't play video: ${error.errorCodeName}" +
                     (error.cause?.message?.let { "\n$it" } ?: "")

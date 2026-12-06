@@ -11,6 +11,13 @@ import java.util.concurrent.ConcurrentHashMap
    Watch pages need the site's own player (login may be required) → we look for direct video links,
    otherwise offer "Open on website" (the in-app browser can hand the video to MBox player).
    ============================================================================ */
+/** Page each video link was found on — sent as Referer when playing/downloading (many servers answer 403 without it). */
+internal object VideoReferers {
+    private val map = java.util.concurrent.ConcurrentHashMap<String, String>()
+    fun put(video: String, page: String) { map[video] = page }
+    fun get(video: String): String? = map[video]
+}
+
 internal object IhubSite {
     const val BASE = "http://www.ihub.live/"
     private val posterHints = ConcurrentHashMap<String, String>()
@@ -135,6 +142,7 @@ internal object IhubSite {
         }
         mediaRegex.findAll(doc.outerHtml()).forEach { m -> vids += m.value.let { if (it.startsWith("//")) "http:$it" else it } }
         vids.forEach { v ->
+            VideoReferers.put(v, url)
             val name = try {
                 java.net.URLDecoder.decode(URL(v).path.substringAfterLast("/"), "UTF-8")
             } catch (_: Exception) {

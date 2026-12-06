@@ -564,6 +564,12 @@ internal object DownloadQueueManager {
                     connectTimeout = 15000
                     readTimeout = 25000
                     setRequestProperty("User-Agent", "Mozilla/5.0")
+                    VideoReferers.get(taskSnapshot.url)?.let { setRequestProperty("Referer", it) }
+                    try {
+                        val du = URL(taskSnapshot.url)
+                        android.webkit.CookieManager.getInstance().getCookie("${du.protocol}://${du.host}")?.let { setRequestProperty("Cookie", it) }
+                    } catch (_: Exception) {
+                    }
                     if (existingBytes > 0L) {
                         setRequestProperty("Range", "bytes=$existingBytes-")
                     }

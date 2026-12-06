@@ -283,8 +283,8 @@ fun MobileProApp() {
     LaunchedEffect(favorites) { saveRecList(context, profileKey("saved_items"), favorites) }
     LaunchedEffect(recent) { saveRecList(context, profileKey("recent_items"), recent) }
 
-    LaunchedEffect(selectedServerId) { CircleNewCategories.load() }
-    LaunchedEffect(selectedServerId, kidsMode, circleNewCategories.size) {
+    LaunchedEffect(selectedServerId) { CircleNewCategories.load(); FmFtp.loadCategories() }
+    LaunchedEffect(selectedServerId, kidsMode, circleNewCategories.size, fmFtpCategories.size) {
         recLoading = true
         recommendations = emptyList()
         val warmup = NaturalBdApi.warmupUrlFor(currentServer.categories.firstOrNull()?.url)

@@ -1023,6 +1023,13 @@ internal val builtInServers = listOf(
         )
     ),
     MediaServer(
+        id = "fmftp",
+        name = "FM FTP",
+        shortLogo = "FM",
+        logoColor = Color(0xFF8E24AA),
+        categories = FmFtp.fallbackCategories
+    ),
+    MediaServer(
         id = "ihub",
         name = "iHub",
         shortLogo = "iH",
@@ -1082,7 +1089,11 @@ internal val builtInServers = listOf(
 /** বিল্ট-ইন + অ্যাপ থেকে যোগ করা সার্ভার */
 internal val servers: List<MediaServer>
     get() = builtInServers.map { s ->
-        if (s.id == "circlenew" && circleNewCategories.isNotEmpty()) s.copy(categories = circleNewCategories) else s
+        when {
+            s.id == "circlenew" && circleNewCategories.isNotEmpty() -> s.copy(categories = circleNewCategories)
+            s.id == "fmftp" && fmFtpCategories.isNotEmpty() -> s.copy(categories = fmFtpCategories)
+            else -> s
+        }
     } + customServers
 
 internal var selectedServerId by mutableStateOf("dhakaflix")
@@ -2086,6 +2097,7 @@ internal suspend fun scanFolder(url: String, timeoutMs: Int = 14000): Result<Lis
     if (RenderedSite.handles(url)) return RenderedSite.scan(url)
     if (IptvIdn.handles(url)) return withContext(Dispatchers.IO) { IptvIdn.scan(url, timeoutMs) }
     if (IhubSite.handles(url)) return withContext(Dispatchers.IO) { IhubSite.scan(url, timeoutMs) }
+    if (FmFtp.handles(url)) return withContext(Dispatchers.IO) { FmFtp.scan(url, timeoutMs) }
     if (!url.contains(MULTI_URL_SEPARATOR)) return scanSingleFolder(url, timeoutMs)
     // একাধিক লিংক: সবগুলো একসাথে (parallel) লোড করে merge; একই নামের আইটেম একবারই আসবে
     val parts = url.split(MULTI_URL_SEPARATOR).map { it.trim() }.filter { it.isNotBlank() }
@@ -2185,10 +2197,10 @@ internal fun isWebOnlySite(url: String): Boolean = try {
 }
 
 internal fun isApiCategory(url: String): Boolean =
-    CircleNewApi.handles(url) || KhulnaplexSite.handles(url) || NaturalBdApi.handles(url) || CtgHallApi.handles(url) || GenericHtmlSite.handles(url) || RenderedSite.handles(url) || IptvIdn.handles(url) || IhubSite.handles(url)
+    CircleNewApi.handles(url) || KhulnaplexSite.handles(url) || NaturalBdApi.handles(url) || CtgHallApi.handles(url) || GenericHtmlSite.handles(url) || RenderedSite.handles(url) || IptvIdn.handles(url) || IhubSite.handles(url) || FmFtp.handles(url)
 
 internal fun apiPosterHint(url: String): String? =
-    NaturalBdApi.posterHint(url) ?: KhulnaplexSite.posterHint(url) ?: CircleNewApi.posterHint(url) ?: CtgHallApi.posterHint(url) ?: GenericHtmlSite.posterHint(url) ?: RenderedSite.posterHint(url) ?: IptvIdn.posterHint(url) ?: IhubSite.posterHint(url)
+    NaturalBdApi.posterHint(url) ?: KhulnaplexSite.posterHint(url) ?: CircleNewApi.posterHint(url) ?: CtgHallApi.posterHint(url) ?: GenericHtmlSite.posterHint(url) ?: RenderedSite.posterHint(url) ?: IptvIdn.posterHint(url) ?: IhubSite.posterHint(url) ?: FmFtp.posterHint(url)
 
 internal suspend fun scanCategoryRecommendations(category: Category): List<Recommendation> = withContext(Dispatchers.IO) {
     if (isWebOnlySite(category.url)) return@withContext emptyList()
@@ -2348,9 +2360,18 @@ internal suspend fun searchAllCategories(query: String, searchIn: List<Category>
         return tokens.size > 1 && tokens.all { token -> target.contains(token) }
     }
 
+    val fmSearched = java.util.concurrent.atomic.AtomicBoolean(false)
     coroutineScope {
         val tasks = searchIn.filterNot { isWebOnlySite(it.url) }.map { category ->
             async(Dispatchers.IO) {
+                if (FmFtp.handles(category.url)) {
+                    if (fmSearched.compareAndSet(false, true)) FmFtp.search(query).forEach { entry ->
+                        if (found.size < 80 && seen.add(entry.url)) {
+                            found.add(SearchHit(entry.name, entry.url, FmFtp.posterHint(entry.url), category.name, false))
+                        }
+                    }
+                    return@async
+                }
                 if (CircleNewApi.handles(category.url)) {
                     CircleNewApi.search(query, category.url).forEach { entry ->
                         if (found.size < 80 && seen.add(entry.url)) {
@@ -2453,6 +2474,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         CrashReporter.install(this)
         appCtx = applicationContext
+        FmFtp.installTrust()
         keepTvAwake(this)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val prefs = getSharedPreferences("mboxpro_settings", MODE_PRIVATE)

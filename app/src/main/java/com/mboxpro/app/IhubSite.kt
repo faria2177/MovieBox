@@ -42,7 +42,11 @@ internal object IhubSite {
     fun handles(url: String) = host(url) == "ihub.live" && !url.endsWith("#web")
 
     private val itemPath = Regex("/watch/[^'\"#?]+\\.html")
-    private val mediaRegex = Regex("(https?:)?//[^\\s\"'<>\\\\]+?\\.(m3u8|mp4|mkv|m4v|webm)(\\?[^\\s\"'<>\\\\]*)?", RegexOption.IGNORE_CASE)
+    // a ".mp4" that continues with "/" is a folder of an HLS stream (…/movie.mp4/playlist.m3u8), not the file itself
+    private val mediaRegex = Regex("(https?:)?//[^\\s\"'<>\\\\]+?\\.(m3u8|mp4|mkv|m4v|webm)(?![\\w/%.-])(\\?[^\\s\"'<>\\\\]*)?", RegexOption.IGNORE_CASE)
+    /** video.js player config: sources: [ { src: '…', type: '…' } ] */
+    private val playerSrc = Regex("sources\\s*:\\s*\\[(.*?)\\]", RegexOption.DOT_MATCHES_ALL)
+    private val srcValue = Regex("src\\s*:\\s*['\"]([^'\"]+)['\"]")
 
     private fun bigger(img: String) = img
         .replace(Regex("width=\\d+"), "width=342")
@@ -140,11 +144,19 @@ internal object IhubSite {
             val u = e.absUrl(if (e.hasAttr("src")) "src" else "href")
             if (mediaRegex.matches(u.substringBefore("#"))) vids += u
         }
-        mediaRegex.findAll(doc.outerHtml()).forEach { m -> vids += m.value.let { if (it.startsWith("//")) "http:$it" else it } }
+        val html = doc.outerHtml()
+        playerSrc.findAll(html).forEach { block ->
+            srcValue.findAll(block.groupValues[1]).forEach { m ->
+                val v = m.groupValues[1].trim()
+                if (v.startsWith("http") || v.startsWith("//")) vids += if (v.startsWith("//")) "http:$v" else v
+            }
+        }
+        if (vids.isEmpty()) mediaRegex.findAll(html).forEach { m -> vids += m.value.let { if (it.startsWith("//")) "http:$it" else it } }
         vids.forEach { v ->
             VideoReferers.put(v, url)
             val name = try {
-                java.net.URLDecoder.decode(URL(v).path.substringAfterLast("/"), "UTF-8")
+                val path = URL(v).path.let { if (it.endsWith("/playlist.m3u8") || it.endsWith("/index.m3u8")) it.substringBeforeLast("/") else it }
+                java.net.URLDecoder.decode(path.substringAfterLast("/"), "UTF-8")
             } catch (_: Exception) {
                 v.substringAfterLast("/")
             }
@@ -155,6 +167,7 @@ internal object IhubSite {
         doc.select("a[href]").forEach { a ->
             val h = a.absUrl("href")
             if (h.startsWith(base) && h != url && (h.contains("?") || h.contains("episode", true))) {
+                if (vids.isNotEmpty() && a.text().trim().startsWith("Server", true)) return@forEach
                 val t = a.text().trim().ifBlank { a.attr("title") }
                 if (t.isNotBlank() && out.none { it.url == h }) out += MediaEntry(t, h, isFolder = true, isVideo = false, isImage = false, sourceOrder = seq++)
             }

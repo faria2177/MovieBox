@@ -137,7 +137,9 @@ internal object FmFtp {
 
     private fun posterUrl(o: JSONObject, kind: String): String? {
         val p = o.optString("poster_path").takeIf { it.isNotBlank() && it != "null" } ?: return null
-        return if (p.startsWith("http")) p else "$HOST/content-images/$kind/posters/${p.trimStart('/')}"
+        if (p.startsWith("http")) return p
+        // same order as the website: server copy first, then TMDB
+        return "$HOST/content-images/$kind/posters/$p||https://media.themoviedb.org/t/p/w342/${p.trimStart('/')}||https://image.tmdb.org/t/p/w342/${p.trimStart('/')}"
     }
 
     private fun titleOf(o: JSONObject): String {
@@ -182,28 +184,43 @@ internal object FmFtp {
 
     private fun unwrap(r: Any): JSONObject = (r as? JSONObject)?.let { it.optJSONObject("data") ?: it } ?: JSONObject()
 
+    /** The website plays through its stream endpoint (works for every file, even without a path in the JSON). */
+    private fun streamUrl(type: String, id: Int) = "$API/stream/video/stream?type=$type&id=$id"
+
+    private fun fileName(path: String, fallback: String): String =
+        path.substringAfterLast("/").takeIf { it.contains(".") }?.let { Uri.decode(it) } ?: fallback
+
     private fun movie(id: String): Result<List<MediaEntry>> {
-        val o = unwrap(getJson("/movies/$id"))
+        val o = try { unwrap(getJson("/movies/$id")) } catch (_: Exception) { JSONObject() }
         val path = o.optString("url").ifBlank { o.optString("file_path") }
-        if (path.isBlank()) return Result.success(emptyList())
-        val file = fileUrl(path)
-        return Result.success(listOf(MediaEntry(file.substringAfterLast("/").let { Uri.decode(it) }, file, isFolder = false, isVideo = true, isImage = false, sourceOrder = 0)))
+        val name = fileName(path, titleOf(o).ifBlank { "Movie" } + ".mp4")
+        return Result.success(listOf(MediaEntry(name, streamUrl("movies", id.toInt()), isFolder = false, isVideo = true, isImage = false, sourceOrder = 0)))
     }
 
     private fun show(id: String): Result<List<MediaEntry>> {
         val o = unwrap(getJson("/tv-shows/$id?fields=episodes"))
-        val eps = o.optJSONArray("episodes") ?: JSONArray()
+        val eps = o.optJSONArray("episodes") ?: JSONArray().also { all ->
+            val seasons = o.optJSONArray("seasons") ?: JSONArray()
+            for (i in 0 until seasons.length()) {
+                val se = seasons.optJSONObject(i) ?: continue
+                val list = se.optJSONArray("episodes") ?: continue
+                for (j in 0 until list.length()) list.optJSONObject(j)?.let { ep ->
+                    if (!ep.has("season_number")) ep.put("season_number", se.optInt("season_number", i + 1))
+                    all.put(ep)
+                }
+            }
+        }
         val list = (0 until eps.length()).mapNotNull { eps.optJSONObject(it) }
             .sortedWith(compareBy({ it.optInt("season_number") }, { it.optInt("episode_number") }))
         val out = mutableListOf<MediaEntry>()
         list.forEachIndexed { i, e ->
-            val path = e.optString("url").ifBlank { e.optString("file_path") }
-            if (path.isBlank()) return@forEachIndexed
+            val epId = e.optInt("id")
+            if (epId == 0) return@forEachIndexed
             val s = e.optInt("season_number")
             val n = e.optInt("episode_number")
             val nm = e.optString("name").takeIf { it.isNotBlank() && it != "null" }
             val label = "S%02dE%02d".format(s, n) + (nm?.let { " - $it" } ?: "")
-            out += MediaEntry(label, fileUrl(path), isFolder = false, isVideo = true, isImage = false, sourceOrder = i)
+            out += MediaEntry("$label.mp4", streamUrl("tv_shows", epId), isFolder = false, isVideo = true, isImage = false, sourceOrder = i)
         }
         return Result.success(out)
     }

@@ -52,6 +52,8 @@ private fun normTitle(s: String) = s.lowercase().replace("&", "and").replace(Reg
    ছবি নামানো — redirect (http↔https), User-Agent, স্পেস ঠিক করা
    ============================================================================ */
 internal fun fetchImageBytes(rawUrl: String): ByteArray? {
+    // "a||b" = try several sources in order (e.g. server copy, then TMDB)
+    if (rawUrl.contains("||")) return rawUrl.split("||").firstNotNullOfOrNull { u -> u.trim().takeIf { it.isNotBlank() }?.let { fetchImageBytes(it) } }
     var current = rawUrl.trim().replace(" ", "%20")
     repeat(6) {
         val u = try { URL(current) } catch (_: Exception) { return null }

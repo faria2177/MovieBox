@@ -534,19 +534,42 @@ internal object Updater {
         }
     }
 
+    /** APK waiting for the "Install unknown apps" permission (installed automatically when the user comes back). */
+    private var waitingApk: File? = null
+
+    fun resumePendingInstall(c: Context) {
+        val apk = waitingApk ?: return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || c.packageManager.canRequestPackageInstalls()) {
+            waitingApk = null
+            if (apk.exists()) install(c, apk)
+        }
+    }
+
+    private fun tryStart(c: Context, i: Intent): Boolean = try {
+        c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
+    } catch (_: Exception) {
+        false
+    }
+
     private fun install(c: Context, apk: File) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !c.packageManager.canRequestPackageInstalls()) {
-            Toast.makeText(c, "Allow “Install unknown apps”, then tap Update again", Toast.LENGTH_LONG).show()
-            c.startActivity(
-                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${c.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-            return
+            waitingApk = apk
+            Toast.makeText(c, "Turn on “Allow from this source” for MBox Pro, then come back — the update installs automatically", Toast.LENGTH_LONG).show()
+            // Android TV boxes often hide this screen: fall back to the app's details page, then to the installer itself
+            val opened = tryStart(c, Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${c.packageName}"))) ||
+                tryStart(c, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${c.packageName}"))) ||
+                tryStart(c, Intent(Settings.ACTION_SECURITY_SETTINGS))
+            if (opened) return
         }
         val uri = FileProvider.getUriForFile(c, "${c.packageName}.fileprovider", apk)
-        c.startActivity(
-            Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        val ok = tryStart(
+            c, Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        ) || tryStart(
+            c, @Suppress("DEPRECATION") Intent(Intent.ACTION_INSTALL_PACKAGE).setData(uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         )
+        if (!ok) message = "This device has no package installer. Download the APK from GitHub Releases instead."
     }
 }
 
@@ -567,6 +590,7 @@ internal fun AppStartupPrompts() {
     val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) Updater.resumePendingInstall(context)
             if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME &&
                 System.currentTimeMillis() - appPrefs(context).getLong("update_checked_at", 0L) > 20 * 60_000L
             ) {
@@ -578,6 +602,9 @@ internal fun AppStartupPrompts() {
         }
         lifecycle.addObserver(obs)
         onDispose { lifecycle.removeObserver(obs) }
+    }
+    LaunchedEffect(Updater.message) {
+        if (Updater.message.isNotBlank()) Toast.makeText(context, Updater.message, Toast.LENGTH_LONG).show()
     }
     val info = Updater.available
     if (Updater.needsReinstall) {

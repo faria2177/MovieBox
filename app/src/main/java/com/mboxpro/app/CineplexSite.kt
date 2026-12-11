@@ -1,5 +1,11 @@
 package com.mboxpro.app
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import java.net.URL
@@ -54,7 +60,7 @@ internal object CineplexSite {
     private fun pageOf(url: String) = Regex("[?&]page=(\\d+)").find(url)?.groupValues?.get(1)?.toIntOrNull() ?: 1
 
     suspend fun scan(url: String, timeoutMs: Int): Result<List<MediaEntry>> = try {
-        if (itemPath.containsMatchIn(url) && !url.contains("#")) Result.success(scanItem(url, timeoutMs))
+        if (itemPath.containsMatchIn(url) && !url.endsWith("#web")) Result.success(scanItem(url.substringBefore("#"), timeoutMs))
         else {
             val list = scanList(url, timeoutMs)
             // series lists may be filled by JavaScript: let a hidden browser render the page and read the cards
@@ -110,7 +116,7 @@ internal object CineplexSite {
         return out
     }
 
-    private fun scanItem(url: String, timeoutMs: Int): List<MediaEntry> {
+    private suspend fun scanItem(url: String, timeoutMs: Int): List<MediaEntry> {
         var pageUrl = url
         var doc = get(url, timeoutMs)
         var html = doc.outerHtml().replace("\\/", "/").replace("&amp;", "&")
@@ -150,15 +156,60 @@ internal object CineplexSite {
                 val name = try { URLDecoder.decode(p.substringAfterLast("/"), "UTF-8") } catch (_: Exception) { p.substringAfterLast("/") }
                 out += MediaEntry(name.ifBlank { "Video" }, v, isFolder = false, isVideo = true, isImage = false, sourceOrder = out.size)
             }
-        // episodes / seasons that stay on the same item page (watch.php?id=…&season=…&episode=…)
-        val id = Regex("[?&](?:series_)?id=(\\d+)").find(url)?.groupValues?.get(1)
-        if (id != null) {
+        // ---- series: episode cards  watch.php?id=35967&season=1&ep=2&autoplay=1#ep-2 ----
+        val finalUrl = doc.location().ifBlank { pageUrl }
+        val sid = Regex("[?&]id=(\\d+)").find(finalUrl)?.groupValues?.get(1)
+            ?: Regex("[?&](?:series_)?id=(\\d+)").find(url)?.groupValues?.get(1)
+        if (sid != null) {
+            data class Ep(val season: Int, val ep: Int, val link: String, val title: String)
+            val eps = LinkedHashMap<String, Ep>()
+            val seasons = LinkedHashMap<Int, String>()
             doc.select("a[href]").forEach { a ->
-                val h = a.absUrl("href")
-                if (h != url && h.contains("id=$id") && itemPath.containsMatchIn(h) && Regex("[?&](s|e|season|episode|ep|ep_id|episode_id)=").containsMatchIn(h)) {
-                    val t = a.text().trim().ifBlank { a.attr("title") }
-                    if (t.isNotBlank() && out.none { it.url == h }) out += MediaEntry(t, h, isFolder = true, isVideo = false, isImage = false, sourceOrder = out.size)
+                val h = a.absUrl("href").substringBefore("#")
+                if (!h.contains("id=$sid") || !itemPath.containsMatchIn(h)) return@forEach
+                val season = Regex("[?&]season=(\\d+)").find(h)?.groupValues?.get(1)?.toIntOrNull() ?: 1
+                val ep = Regex("[?&](?:ep|episode|e)=(\\d+)").find(h)?.groupValues?.get(1)?.toIntOrNull()
+                if (ep == null) {
+                    if (h.contains("season=")) seasons.putIfAbsent(season, h)
+                    return@forEach
                 }
+                val t = a.selectFirst("h3, h4, .ep-title, [class*=title]")?.text()?.trim().orEmpty()
+                eps.putIfAbsent("$season-$ep", Ep(season, ep, h, t))
+            }
+            if (eps.isNotEmpty()) {
+                val currentSeason = Regex("[?&]season=(\\d+)").find(finalUrl)?.groupValues?.get(1)?.toIntOrNull() ?: eps.values.first().season
+                val list = eps.values.sortedWith(compareBy({ it.season }, { it.ep }))
+                val gate = Semaphore(6)
+                val resolved = coroutineScope {
+                    list.map { e ->
+                        async(Dispatchers.IO) {
+                            gate.withPermit {
+                                try {
+                                    val d = get(e.link, timeoutMs)
+                                    d.select("video source[src], video[src], source[src]").map { it.absUrl("src") }.firstOrNull { it.startsWith("http") }
+                                        ?: videoSrcVar.find(d.outerHtml())?.groupValues?.get(1)?.let { URL(URL(e.link), it).toString() }
+                                } catch (_: Exception) {
+                                    null
+                                }
+                            }
+                        }
+                    }.awaitAll()
+                }
+                out.clear()
+                list.forEachIndexed { i, e ->
+                    val label = "S%02dE%02d".format(e.season, e.ep) + (if (e.title.isNotBlank() && !e.title.matches(Regex("(?i)(episode|ep|e)\\s*\\d+"))) " - ${e.title}" else "")
+                    val v = resolved[i]?.replace(" ", "%20")
+                    if (v != null) {
+                        VideoReferers.put(v, e.link)
+                        out += MediaEntry("$label.mp4", v, isFolder = false, isVideo = true, isImage = false, sourceOrder = i)
+                    } else {
+                        out += MediaEntry(label, e.link, isFolder = true, isVideo = false, isImage = false, sourceOrder = i)
+                    }
+                }
+                seasons.filterKeys { it != currentSeason }.toSortedMap().forEach { (n, link) ->
+                    out += MediaEntry("Season $n", link, isFolder = true, isVideo = false, isImage = false, sourceOrder = out.size)
+                }
+                return out
             }
         }
         if (vids.isEmpty()) out += MediaEntry("🌐 Open on website", url.substringBefore("#") + "#web", isFolder = true, isVideo = false, isImage = false, sourceOrder = out.size)

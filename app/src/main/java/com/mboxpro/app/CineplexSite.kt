@@ -70,10 +70,12 @@ internal object CineplexSite {
             val title = img.attr("alt").trim().ifBlank { a.selectFirst("p, h3, h4")?.text()?.trim().orEmpty() }
             if (title.length < 2) return@forEach
             val year = a.select("span").map { it.text().trim() }.firstOrNull { Regex("^(19|20)\\d{2}$").matches(it) }
-            img.absUrl("src").takeIf { it.isNotBlank() }?.let { posterHints[key] = it.replace(" ", "%20") }
+            // keep the link exactly as the site writes it (the "&h=" part may be required by view.php)
+            val link = href.substringBefore("#")
+            img.absUrl("src").takeIf { it.isNotBlank() }?.let { posterHints[link] = it.replace(" ", "%20") }
             out += MediaEntry(
                 if (year != null && !title.contains(year)) "$title ($year)" else title,
-                key, isFolder = true, isVideo = false, isImage = false, sourceOrder = out.size
+                link, isFolder = true, isVideo = false, isImage = false, sourceOrder = out.size
             )
         }
         // next page (?page=N)

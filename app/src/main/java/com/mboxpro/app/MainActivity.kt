@@ -1035,6 +1035,13 @@ internal val builtInServers = listOf(
         )
     ),
     MediaServer(
+        id = "mediaserver",
+        name = "Media Server",
+        shortLogo = "MS",
+        logoColor = Color(0xFF43A047),
+        categories = MediaServerSite.categories
+    ),
+    MediaServer(
         id = "cineplex",
         name = "CinePlex BD",
         shortLogo = "CP",
@@ -2121,6 +2128,7 @@ internal suspend fun scanFolder(url: String, timeoutMs: Int = 14000): Result<Lis
     if (IhubSite.handles(url)) return withContext(Dispatchers.IO) { IhubSite.scan(url, timeoutMs) }
     if (FmFtp.handles(url)) return withContext(Dispatchers.IO) { FmFtp.scan(url, timeoutMs) }
     if (CineplexSite.handles(url)) return withContext(Dispatchers.IO) { CineplexSite.scan(url, timeoutMs) }
+    if (MediaServerSite.handles(url)) return withContext(Dispatchers.IO) { MediaServerSite.scan(url, timeoutMs) }
     if (!url.contains(MULTI_URL_SEPARATOR)) return scanSingleFolder(url, timeoutMs)
     // একাধিক লিংক: সবগুলো একসাথে (parallel) লোড করে merge; একই নামের আইটেম একবারই আসবে
     val parts = url.split(MULTI_URL_SEPARATOR).map { it.trim() }.filter { it.isNotBlank() }
@@ -2220,10 +2228,10 @@ internal fun isWebOnlySite(url: String): Boolean = try {
 }
 
 internal fun isApiCategory(url: String): Boolean =
-    CircleNewApi.handles(url) || KhulnaplexSite.handles(url) || NaturalBdApi.handles(url) || CtgHallApi.handles(url) || GenericHtmlSite.handles(url) || RenderedSite.handles(url) || IptvIdn.handles(url) || IhubSite.handles(url) || FmFtp.handles(url) || CineplexSite.handles(url)
+    CircleNewApi.handles(url) || KhulnaplexSite.handles(url) || NaturalBdApi.handles(url) || CtgHallApi.handles(url) || GenericHtmlSite.handles(url) || RenderedSite.handles(url) || IptvIdn.handles(url) || IhubSite.handles(url) || FmFtp.handles(url) || CineplexSite.handles(url) || MediaServerSite.handles(url)
 
 internal fun apiPosterHint(url: String): String? =
-    NaturalBdApi.posterHint(url) ?: KhulnaplexSite.posterHint(url) ?: CircleNewApi.posterHint(url) ?: CtgHallApi.posterHint(url) ?: GenericHtmlSite.posterHint(url) ?: RenderedSite.posterHint(url) ?: IptvIdn.posterHint(url) ?: IhubSite.posterHint(url) ?: FmFtp.posterHint(url) ?: CineplexSite.posterHint(url)
+    NaturalBdApi.posterHint(url) ?: KhulnaplexSite.posterHint(url) ?: CircleNewApi.posterHint(url) ?: CtgHallApi.posterHint(url) ?: GenericHtmlSite.posterHint(url) ?: RenderedSite.posterHint(url) ?: IptvIdn.posterHint(url) ?: IhubSite.posterHint(url) ?: FmFtp.posterHint(url) ?: CineplexSite.posterHint(url) ?: MediaServerSite.posterHint(url)
 
 internal suspend fun scanCategoryRecommendations(category: Category): List<Recommendation> = withContext(Dispatchers.IO) {
     if (isWebOnlySite(category.url)) return@withContext emptyList()

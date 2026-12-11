@@ -975,7 +975,13 @@ internal val builtInServers = listOf(
             Category("Hindi Movies", "http://khulnaplex.net/movies.php?category=hindi"),
             Category("Animation", "http://khulnaplex.net/movies.php?category=animation"),
             Category("Tamil / South", "http://khulnaplex.net/movies.php?category=tamil"),
-            Category("Dubbed Movies", "http://khulnaplex.net/movies.php?category=dub")
+            Category("Dubbed Movies", "http://khulnaplex.net/movies.php?category=dub"),
+            Category("TV Shows", "http://khulnaplex.net/series.php"),
+            Category("Latest", "http://khulnaplex.net/index.php"),
+            Category("Action", "http://khulnaplex.net/search.php?genre=Action"),
+            Category("Thriller", "http://khulnaplex.net/search.php?genre=Thriller"),
+            Category("Comedy", "http://khulnaplex.net/search.php?genre=Comedy"),
+            Category("Horror", "http://khulnaplex.net/search.php?genre=Horror")
         )
     ),
     MediaServer(
@@ -1027,6 +1033,13 @@ internal val builtInServers = listOf(
             Category("TV Shows", "https://ctgmovies.com/tv-shows"),
             Category("🌐 Website", "https://ctgmovies.com/#web")
         )
+    ),
+    MediaServer(
+        id = "cineplex",
+        name = "CinePlex BD",
+        shortLogo = "CP",
+        logoColor = Color(0xFF00ACC1),
+        categories = CineplexSite.categories
     ),
     MediaServer(
         id = "fmftp",
@@ -1347,7 +1360,8 @@ internal object KhulnaplexSite {
     fun handles(url: String): Boolean = try {
         val u = URL(url)
         (u.host.equals(HOST, true) || u.host.endsWith(".$HOST", true)) &&
-            (u.path.endsWith("/movies.php") || u.path.endsWith("/watch.php"))
+            (u.path.endsWith("/movies.php") || u.path.endsWith("/watch.php") || u.path.endsWith("/series.php") ||
+                u.path.endsWith("/index.php") || u.path.endsWith("/search.php"))
     } catch (_: Exception) {
         false
     }
@@ -1356,7 +1370,7 @@ internal object KhulnaplexSite {
         Jsoup.connect(url).userAgent("Mozilla/5.0").timeout(timeoutMs).ignoreContentType(true).get()
 
     fun scan(url: String, timeoutMs: Int): Result<List<MediaEntry>> = try {
-        Result.success(if (URL(url).path.endsWith("/movies.php")) scanList(url, timeoutMs) else scanWatch(url, timeoutMs))
+        Result.success(if (URL(url).path.endsWith("/watch.php")) scanWatch(url, timeoutMs) else scanList(url, timeoutMs))
     } catch (e: Exception) {
         Result.failure(e)
     }
@@ -1370,8 +1384,10 @@ internal object KhulnaplexSite {
         val base = URL(url)
         val cards = doc.select("div.movie-card")
         val list = mutableListOf<MediaEntry>()
+        val seenIds = HashSet<String>()
         cards.forEachIndexed { i, card ->
             val onclick = card.attr("onclick")
+            if (!seenIds.add(onclick)) return@forEachIndexed
             val id = Regex("\\(\\s*['\"]?([A-Za-z0-9_-]+)['\"]?\\s*\\)").find(onclick)?.groupValues?.get(1)
                 ?: return@forEachIndexed
             val type = if (onclick.contains("series", true) || onclick.contains("show", true)) "series" else "movie"
@@ -1379,7 +1395,7 @@ internal object KhulnaplexSite {
                 .ifBlank { card.selectFirst("img")?.attr("alt")?.trim().orEmpty() }
                 .ifBlank { "Movie $id" }
             val year = card.selectFirst(".year")?.text()?.trim().orEmpty()
-            val watchUrl = "${base.protocol}://${base.host}/watch.php?id=$id&type=$type"
+            val watchUrl = "${base.protocol}://${base.host}/watch.php?id=$id&type=$type" + if (type == "series") "&season=1&episode=1" else ""
             card.selectFirst("img")?.absUrl("src")?.takeIf { it.isNotBlank() }?.let { posterHints[watchUrl] = it }
             list += MediaEntry(
                 name = if (year.isNotBlank() && !title.contains(year)) "$title ($year)" else title,
@@ -2104,6 +2120,7 @@ internal suspend fun scanFolder(url: String, timeoutMs: Int = 14000): Result<Lis
     if (IptvIdn.handles(url)) return withContext(Dispatchers.IO) { IptvIdn.scan(url, timeoutMs) }
     if (IhubSite.handles(url)) return withContext(Dispatchers.IO) { IhubSite.scan(url, timeoutMs) }
     if (FmFtp.handles(url)) return withContext(Dispatchers.IO) { FmFtp.scan(url, timeoutMs) }
+    if (CineplexSite.handles(url)) return withContext(Dispatchers.IO) { CineplexSite.scan(url, timeoutMs) }
     if (!url.contains(MULTI_URL_SEPARATOR)) return scanSingleFolder(url, timeoutMs)
     // একাধিক লিংক: সবগুলো একসাথে (parallel) লোড করে merge; একই নামের আইটেম একবারই আসবে
     val parts = url.split(MULTI_URL_SEPARATOR).map { it.trim() }.filter { it.isNotBlank() }
@@ -2203,10 +2220,10 @@ internal fun isWebOnlySite(url: String): Boolean = try {
 }
 
 internal fun isApiCategory(url: String): Boolean =
-    CircleNewApi.handles(url) || KhulnaplexSite.handles(url) || NaturalBdApi.handles(url) || CtgHallApi.handles(url) || GenericHtmlSite.handles(url) || RenderedSite.handles(url) || IptvIdn.handles(url) || IhubSite.handles(url) || FmFtp.handles(url)
+    CircleNewApi.handles(url) || KhulnaplexSite.handles(url) || NaturalBdApi.handles(url) || CtgHallApi.handles(url) || GenericHtmlSite.handles(url) || RenderedSite.handles(url) || IptvIdn.handles(url) || IhubSite.handles(url) || FmFtp.handles(url) || CineplexSite.handles(url)
 
 internal fun apiPosterHint(url: String): String? =
-    NaturalBdApi.posterHint(url) ?: KhulnaplexSite.posterHint(url) ?: CircleNewApi.posterHint(url) ?: CtgHallApi.posterHint(url) ?: GenericHtmlSite.posterHint(url) ?: RenderedSite.posterHint(url) ?: IptvIdn.posterHint(url) ?: IhubSite.posterHint(url) ?: FmFtp.posterHint(url)
+    NaturalBdApi.posterHint(url) ?: KhulnaplexSite.posterHint(url) ?: CircleNewApi.posterHint(url) ?: CtgHallApi.posterHint(url) ?: GenericHtmlSite.posterHint(url) ?: RenderedSite.posterHint(url) ?: IptvIdn.posterHint(url) ?: IhubSite.posterHint(url) ?: FmFtp.posterHint(url) ?: CineplexSite.posterHint(url)
 
 internal suspend fun scanCategoryRecommendations(category: Category): List<Recommendation> = withContext(Dispatchers.IO) {
     if (isWebOnlySite(category.url)) return@withContext emptyList()

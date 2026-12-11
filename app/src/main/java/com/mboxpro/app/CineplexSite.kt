@@ -1,0 +1,123 @@
+package com.mboxpro.app
+
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
+import java.net.URL
+import java.net.URLDecoder
+import java.util.concurrent.ConcurrentHashMap
+
+/* ============================================================================
+   CinePlex BD (cineplexbd.net)
+   Lists : /category.php?category=Hindi  (movies)   /tcategory.php?category=Korean+Series  (TV)
+   Cards : <a href="view.php?id=80765&h="><img src="/uploads/…jpg" alt="Title"> … (movie)
+           <a href="watch.php?id=35966&h="><img src="https://image.tmdb.org/…" alt="Title"> (TV series)
+   Item pages: video links are read from the page (video.js sources / <video> / direct links / episode links);
+   otherwise "Open on website" (the in-app browser can pass the video to the MBox player).
+   ============================================================================ */
+internal object CineplexSite {
+    const val BASE = "http://cineplexbd.net/"
+    private val posterHints = ConcurrentHashMap<String, String>()
+    fun posterHint(url: String): String? = posterHints[url]
+
+    private fun m(name: String, cat: String) = Category(name, "${BASE}category.php?category=$cat")
+    private fun t(name: String, cat: String) = Category(name, "${BASE}tcategory.php?category=$cat")
+
+    val categories = listOf(
+        Category("Latest", "${BASE}index.php"),
+        m("English", "English"), m("Hindi", "Hindi"), m("Bangla Movies", "Bangla+Movies"), m("Indian Bangla", "Indian+Bangla"),
+        m("Dual Audio", "Dual+Audio"), m("Korean", "Korean"), m("Japanese", "Japanese"), m("Animation", "Animation"),
+        m("Anime", "Anime"), m("Bangla Dubbed", "Bangla+Dubbed"), m("Hindi Dubbed English", "Hindi+Dubbed%2FEnglish+Movies"),
+        m("Hindi Dubbed Tamil", "Hindi+Dubbed%2FTamil+Movies"), m("Punjabi", "Punjabi"), m("Pakistani", "Pakistani"),
+        m("Foreign", "Foreign"), m("Documentary", "Documentary"),
+        t("English Series", "English+Series"), t("Hindi Series", "Hindi+Series"), t("Web Series", "Web+Series"),
+        t("Bangla Series", "Bangla+Series"), t("Bangla Drama", "Bangla+Drama"), t("Indian Bangla Drama", "Indian+Bangla+Drama"),
+        t("Korean Series", "Korean+Series"), t("Chinese Series", "Chinese+Series"), t("Japanese Series", "Japanese+Series"),
+        t("Pakistani Series", "Pakistani+Series"), t("Hindi Dubbed Series", "Hindi+Dubbed"), t("Bangla Dubbed Series", "Bangla+Dubbed"),
+        t("Animation Series", "Animation+Series"), t("Documentary Series", "Documentary"), t("WWE", "WWE"),
+        Category("🌐 Website", "${BASE}#web")
+    )
+
+    private fun host(url: String) = try { URL(url).host.lowercase().removePrefix("www.") } catch (_: Exception) { "" }
+    fun handles(url: String) = host(url) == "cineplexbd.net" && !url.endsWith("#web")
+
+    private val itemPath = Regex("/(view|watch)\\.php\\?id=\\d+")
+    private val mediaRegex = Regex("(https?:)?//[^\\s\"'<>\\\\]+?\\.(m3u8|mp4|mkv|m4v|webm|avi)(?![\\w/%.-])(\\?[^\\s\"'<>\\\\]*)?", RegexOption.IGNORE_CASE)
+    private val playerSrc = Regex("sources\\s*:\\s*\\[(.*?)\\]", RegexOption.DOT_MATCHES_ALL)
+    private val srcValue = Regex("(?:src|file)\\s*:\\s*['\"]([^'\"]+)['\"]")
+
+    private fun get(url: String, timeoutMs: Int): Document =
+        Jsoup.connect(url).userAgent("Mozilla/5.0 (Linux; Android 13) Chrome/131 Mobile Safari/537.36")
+            .referrer(BASE).timeout(timeoutMs).followRedirects(true).get()
+
+    private fun pageOf(url: String) = Regex("[?&]page=(\\d+)").find(url)?.groupValues?.get(1)?.toIntOrNull() ?: 1
+
+    fun scan(url: String, timeoutMs: Int): Result<List<MediaEntry>> = try {
+        Result.success(if (itemPath.containsMatchIn(url) && !url.contains("#")) scanItem(url, timeoutMs) else scanList(url, timeoutMs))
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+    private fun scanList(url: String, timeoutMs: Int): List<MediaEntry> {
+        val doc = get(url, timeoutMs)
+        val out = mutableListOf<MediaEntry>()
+        val seen = HashSet<String>()
+        doc.select("a[href]").forEach { a ->
+            val href = a.absUrl("href")
+            if (!itemPath.containsMatchIn(href)) return@forEach
+            val key = href.substringBefore("&h=").substringBefore("#")
+            if (!seen.add(key)) return@forEach
+            val img = a.selectFirst("img") ?: return@forEach
+            val title = img.attr("alt").trim().ifBlank { a.selectFirst("p, h3, h4")?.text()?.trim().orEmpty() }
+            if (title.length < 2) return@forEach
+            val year = a.select("span").map { it.text().trim() }.firstOrNull { Regex("^(19|20)\\d{2}$").matches(it) }
+            img.absUrl("src").takeIf { it.isNotBlank() }?.let { posterHints[key] = it.replace(" ", "%20") }
+            out += MediaEntry(
+                if (year != null && !title.contains(year)) "$title ($year)" else title,
+                key, isFolder = true, isVideo = false, isImage = false, sourceOrder = out.size
+            )
+        }
+        // next page (?page=N)
+        val page = pageOf(url)
+        val next = doc.select("a[href*=page=]").map { it.absUrl("href") }
+            .filter { pageOf(it) == page + 1 }.firstOrNull()
+            ?: doc.selectFirst("a[rel=next]")?.absUrl("href")?.takeIf { it.isNotBlank() }
+        if (next != null && out.isNotEmpty()) out += MediaEntry("» Load more (page ${page + 1})", next, isFolder = true, isVideo = false, isImage = false, sourceOrder = out.size)
+        return out
+    }
+
+    private fun scanItem(url: String, timeoutMs: Int): List<MediaEntry> {
+        val doc = get(url, timeoutMs)
+        val html = doc.outerHtml().replace("\\/", "/").replace("&amp;", "&")
+        val vids = LinkedHashSet<String>()
+        playerSrc.findAll(html).forEach { b -> srcValue.findAll(b.groupValues[1]).forEach { vids += it.groupValues[1].trim() } }
+        doc.select("video[src], source[src], a[href], [data-src], [data-url], [data-file]").forEach { el ->
+            listOf("src", "href", "data-src", "data-url", "data-file").forEach { attr ->
+                val v = el.absUrl(attr)
+                if (v.startsWith("http") && mediaRegex.matches(v.substringBefore("#"))) vids += v
+            }
+        }
+        if (vids.isEmpty()) mediaRegex.findAll(html).forEach { vids += it.value }
+        val out = mutableListOf<MediaEntry>()
+        vids.map { if (it.startsWith("//")) "http:$it" else it }.filter { it.startsWith("http") }
+            .map { it.replace(" ", "%20") }.distinct().forEach { v ->
+                VideoReferers.put(v, url)
+                val path = try { URL(v).path } catch (_: Exception) { v }
+                val p = if (path.endsWith("/playlist.m3u8") || path.endsWith("/index.m3u8")) path.substringBeforeLast("/") else path
+                val name = try { URLDecoder.decode(p.substringAfterLast("/"), "UTF-8") } catch (_: Exception) { p.substringAfterLast("/") }
+                out += MediaEntry(name.ifBlank { "Video" }, v, isFolder = false, isVideo = true, isImage = false, sourceOrder = out.size)
+            }
+        // episodes / seasons that stay on the same item page (watch.php?id=…&season=…&episode=…)
+        val id = Regex("[?&]id=(\\d+)").find(url)?.groupValues?.get(1)
+        if (id != null) {
+            doc.select("a[href]").forEach { a ->
+                val h = a.absUrl("href")
+                if (h != url && h.contains("id=$id") && itemPath.containsMatchIn(h) && Regex("[?&](s|e|season|episode|ep)=").containsMatchIn(h)) {
+                    val t = a.text().trim().ifBlank { a.attr("title") }
+                    if (t.isNotBlank() && out.none { it.url == h }) out += MediaEntry(t, h, isFolder = true, isVideo = false, isImage = false, sourceOrder = out.size)
+                }
+            }
+        }
+        if (vids.isEmpty()) out += MediaEntry("🌐 Open on website", url.substringBefore("#") + "#web", isFolder = true, isVideo = false, isImage = false, sourceOrder = out.size)
+        return out
+    }
+}

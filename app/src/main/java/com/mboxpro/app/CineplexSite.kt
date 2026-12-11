@@ -53,8 +53,17 @@ internal object CineplexSite {
 
     private fun pageOf(url: String) = Regex("[?&]page=(\\d+)").find(url)?.groupValues?.get(1)?.toIntOrNull() ?: 1
 
-    fun scan(url: String, timeoutMs: Int): Result<List<MediaEntry>> = try {
-        Result.success(if (itemPath.containsMatchIn(url) && !url.contains("#")) scanItem(url, timeoutMs) else scanList(url, timeoutMs))
+    suspend fun scan(url: String, timeoutMs: Int): Result<List<MediaEntry>> = try {
+        if (itemPath.containsMatchIn(url) && !url.contains("#")) Result.success(scanItem(url, timeoutMs))
+        else {
+            val list = scanList(url, timeoutMs)
+            // series lists may be filled by JavaScript: let a hidden browser render the page and read the cards
+            if (list.none { !it.name.startsWith("»") }) {
+                val rendered = RenderedSite.scan(url).getOrNull().orEmpty().filter { !it.url.endsWith("#web") && itemPath.containsMatchIn(it.url) }
+                rendered.forEach { e -> RenderedSite.posterHint(e.url)?.let { posterHints[e.url] = it } }
+                Result.success(rendered.ifEmpty { list })
+            } else Result.success(list)
+        }
     } catch (e: Exception) {
         Result.failure(e)
     }
@@ -63,13 +72,25 @@ internal object CineplexSite {
         val doc = get(url, timeoutMs)
         val out = mutableListOf<MediaEntry>()
         val seen = HashSet<String>()
+        // cards opened with onclick="location.href='tview.php?id=…'"
+        doc.select("[onclick]").forEach { el ->
+            val link = Regex("['\"]([^'\"]*(?:view|watch|player|tview)\\.php\\?id=\\d+[^'\"]*)['\"]").find(el.attr("onclick"))?.groupValues?.get(1) ?: return@forEach
+            val abs = try { URL(URL(url), link).toString() } catch (_: Exception) { return@forEach }
+            val key = abs.substringBefore("&h=").substringBefore("#")
+            if (!seen.add(key)) return@forEach
+            val img = el.selectFirst("img")
+            val title = img?.attr("alt")?.trim().orEmpty().ifBlank { el.selectFirst("p, h3, h4, h2")?.text()?.trim().orEmpty() }
+            if (title.length < 2) return@forEach
+            img?.absUrl("src")?.takeIf { it.isNotBlank() }?.let { posterHints[abs] = it.replace(" ", "%20") }
+            out += MediaEntry(title, abs, isFolder = true, isVideo = false, isImage = false, sourceOrder = out.size)
+        }
         doc.select("a[href]").forEach { a ->
             val href = a.absUrl("href")
             if (!itemPath.containsMatchIn(href)) return@forEach
             val key = href.substringBefore("&h=").substringBefore("#")
             if (!seen.add(key)) return@forEach
-            val img = a.selectFirst("img") ?: return@forEach
-            val title = img.attr("alt").trim().ifBlank { a.selectFirst("p, h3, h4")?.text()?.trim().orEmpty() }
+            val img = a.selectFirst("img") ?: a.parent()?.selectFirst("img") ?: a.parent()?.parent()?.selectFirst("img") ?: return@forEach
+            val title = img.attr("alt").trim().ifBlank { a.selectFirst("p, h3, h4")?.text()?.trim().orEmpty() }.ifBlank { a.text().trim() }
             if (title.length < 2) return@forEach
             val year = a.select("span").map { it.text().trim() }.firstOrNull { Regex("^(19|20)\\d{2}$").matches(it) }
             // keep the link exactly as the site writes it (the "&h=" part may be required by view.php)

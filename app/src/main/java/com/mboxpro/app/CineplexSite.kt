@@ -53,9 +53,30 @@ internal object CineplexSite {
     private val playerSrc = Regex("sources\\s*:\\s*\\[(.*?)\\]", RegexOption.DOT_MATCHES_ALL)
     private val srcValue = Regex("(?:src|file)\\s*:\\s*['\"]([^'\"]+)['\"]")
 
-    private fun get(url: String, timeoutMs: Int): Document =
-        Jsoup.connect(url).userAgent("Mozilla/5.0 (Linux; Android 13) Chrome/131 Mobile Safari/537.36")
-            .referrer(BASE).timeout(timeoutMs).followRedirects(true).get()
+    /** Re-open the page a video came from (refreshes the site's session for that video). */
+    fun touch(page: String): Boolean = try {
+        if (handles(page)) { get(page, 12000); true } else false
+    } catch (_: Exception) {
+        false
+    }
+
+    /** Fetch a page sharing cookies with the app's browser/player, so the session the site starts here
+     *  (needed for /hls/… and /v/m/… video links) is also sent by the video player. */
+    private fun get(url: String, timeoutMs: Int): Document {
+        val cm = try { android.webkit.CookieManager.getInstance() } catch (_: Exception) { null }
+        val conn = Jsoup.connect(url).userAgent(PLAYER_UA)
+            .referrer(BASE).timeout(timeoutMs).followRedirects(true)
+        cm?.getCookie(BASE)?.split(";")?.forEach { c ->
+            val k = c.substringBefore("=").trim()
+            if (k.isNotEmpty()) conn.cookie(k, c.substringAfter("=", "").trim())
+        }
+        val res = conn.execute()
+        if (cm != null) {
+            res.cookies().forEach { (k, v) -> cm.setCookie(BASE, "$k=$v; path=/") }
+            try { cm.flush() } catch (_: Exception) {}
+        }
+        return res.parse()
+    }
 
     private fun pageOf(url: String) = Regex("[?&]page=(\\d+)").find(url)?.groupValues?.get(1)?.toIntOrNull() ?: 1
 

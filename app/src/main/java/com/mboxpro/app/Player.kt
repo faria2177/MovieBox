@@ -402,6 +402,22 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
                 // 403 without a Referer: try once more pretending to come from the file's own site
                 val cur = items[index]
                 val http = error.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException
+                val pageRef = VideoReferers.get(cur.url)
+                if (http?.responseCode == 403 && pageRef != null && refererOverride[cur.url] != "touched") {
+                    // session-protected sites: open the episode page again (new session/cookie), then retry
+                    refererOverride[cur.url] = "touched"
+                    buffering = true
+                    scope.launch {
+                        val ok = withContext(Dispatchers.IO) { CineplexSite.touch(pageRef) }
+                        if (ok && items[index].url == cur.url) {
+                            loadCurrent(keepPosition = true)
+                        } else {
+                            buffering = false
+                            errorText = "Couldn't play video: ${error.errorCodeName}\n${http.message ?: ""}"
+                        }
+                    }
+                    return
+                }
                 if (http?.responseCode == 403 && cur.referer == null && VideoReferers.get(cur.url) == null && !refererOverride.containsKey(cur.url)) {
                     try {
                         val u = URL(cur.url)

@@ -40,7 +40,9 @@ internal object CineplexSite {
     private fun host(url: String) = try { URL(url).host.lowercase().removePrefix("www.") } catch (_: Exception) { "" }
     fun handles(url: String) = host(url) == "cineplexbd.net" && !url.endsWith("#web")
 
-    private val itemPath = Regex("/(view|watch)\\.php\\?id=\\d+")
+    private val itemPath = Regex("/(view|watch|player|tview)\\.php\\?id=\\d+")
+    /** player.php:  const videoSrc = "/v/m/English%20Movies/…/Movie.mp4?md5=…&expires=…"; */
+    private val videoSrcVar = Regex("videoSrc\\s*=\\s*[\"']([^\"']+)[\"']")
     private val mediaRegex = Regex("(https?:)?//[^\\s\"'<>\\\\]+?\\.(m3u8|mp4|mkv|m4v|webm|avi)(?![\\w/%.-])(\\?[^\\s\"'<>\\\\]*)?", RegexOption.IGNORE_CASE)
     private val playerSrc = Regex("sources\\s*:\\s*\\[(.*?)\\]", RegexOption.DOT_MATCHES_ALL)
     private val srcValue = Regex("(?:src|file)\\s*:\\s*['\"]([^'\"]+)['\"]")
@@ -88,9 +90,28 @@ internal object CineplexSite {
     }
 
     private fun scanItem(url: String, timeoutMs: Int): List<MediaEntry> {
-        val doc = get(url, timeoutMs)
-        val html = doc.outerHtml().replace("\\/", "/").replace("&amp;", "&")
+        var pageUrl = url
+        var doc = get(url, timeoutMs)
+        var html = doc.outerHtml().replace("\\/", "/").replace("&amp;", "&")
+        // movie pages play from player.php?id=… — open it when this page has no video itself
+        val id0 = Regex("[?&]id=(\\d+)").find(url)?.groupValues?.get(1)
+        if (!videoSrcVar.containsMatchIn(html) && id0 != null && !url.contains("/player.php")) {
+            val playerUrl = doc.select("a[href*=player.php?id=$id0]").firstOrNull()?.absUrl("href")
+                ?: if (url.contains("/view.php")) "${BASE}player.php?id=$id0" else null
+            if (playerUrl != null) {
+                try {
+                    val d2 = get(playerUrl, timeoutMs)
+                    val h2 = d2.outerHtml().replace("\\/", "/").replace("&amp;", "&")
+                    if (videoSrcVar.containsMatchIn(h2)) { doc = d2; html = h2; pageUrl = playerUrl }
+                } catch (_: Exception) {
+                }
+            }
+        }
         val vids = LinkedHashSet<String>()
+        videoSrcVar.findAll(html).forEach { m ->
+            val v = m.groupValues[1].trim()
+            if (v.isNotBlank()) vids += try { URL(URL(pageUrl), v).toString() } catch (_: Exception) { v }
+        }
         playerSrc.findAll(html).forEach { b -> srcValue.findAll(b.groupValues[1]).forEach { vids += it.groupValues[1].trim() } }
         doc.select("video[src], source[src], a[href], [data-src], [data-url], [data-file]").forEach { el ->
             listOf("src", "href", "data-src", "data-url", "data-file").forEach { attr ->
@@ -102,7 +123,7 @@ internal object CineplexSite {
         val out = mutableListOf<MediaEntry>()
         vids.map { if (it.startsWith("//")) "http:$it" else it }.filter { it.startsWith("http") }
             .map { it.replace(" ", "%20") }.distinct().forEach { v ->
-                VideoReferers.put(v, url)
+                VideoReferers.put(v, pageUrl)
                 val path = try { URL(v).path } catch (_: Exception) { v }
                 val p = if (path.endsWith("/playlist.m3u8") || path.endsWith("/index.m3u8")) path.substringBeforeLast("/") else path
                 val name = try { URLDecoder.decode(p.substringAfterLast("/"), "UTF-8") } catch (_: Exception) { p.substringAfterLast("/") }

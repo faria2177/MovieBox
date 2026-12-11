@@ -996,15 +996,6 @@ internal val builtInServers = listOf(
         )
     ),
     MediaServer(
-        id = "bdiptv",
-        name = "BD IPTV (Live TV)",
-        shortLogo = "TV",
-        logoColor = Color(0xFF3949AB),
-        categories = listOf(
-            Category("Live TV", "http://tv.bdiptv.net/")
-        )
-    ),
-    MediaServer(
         id = "fsplus",
         name = "FS Plus",
         shortLogo = "FS",

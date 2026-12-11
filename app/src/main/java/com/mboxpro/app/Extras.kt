@@ -217,7 +217,14 @@ internal object CustomServerStore {
             }
         } catch (_: Exception) {
         }
-        customServers = list
+        // Removed servers: Nagordola (user-added) is dropped automatically
+        val kept = list.filterNot { s ->
+            val n = s.name.lowercase()
+            n.contains("nagordola") || n.contains("nagor dola") || n.contains("nagordolla") || n.contains("নাগরদোলা") ||
+                s.categories.any { c -> c.urls.any { it.lowercase().contains("nagordola") } }
+        }
+        customServers = kept
+        if (kept.size != list.size) save(c)
     }
 
     private fun build(id: String, name: String, cats: List<Category>) = MediaServer(

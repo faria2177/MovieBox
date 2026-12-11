@@ -40,7 +40,7 @@ internal object CineplexSite {
     private fun host(url: String) = try { URL(url).host.lowercase().removePrefix("www.") } catch (_: Exception) { "" }
     fun handles(url: String) = host(url) == "cineplexbd.net" && !url.endsWith("#web")
 
-    private val itemPath = Regex("/(view|watch|player|tview)\\.php\\?id=\\d+")
+    private val itemPath = Regex("/(view|watch|player|tview)\\.php\\?(series_)?id=\\d+")
     /** player.php:  const videoSrc = "/v/m/English%20Movies/…/Movie.mp4?md5=…&expires=…"; */
     private val videoSrcVar = Regex("videoSrc\\s*=\\s*[\"']([^\"']+)[\"']")
     private val mediaRegex = Regex("(https?:)?//[^\\s\"'<>\\\\]+?\\.(m3u8|mp4|mkv|m4v|webm|avi)(?![\\w/%.-])(\\?[^\\s\"'<>\\\\]*)?", RegexOption.IGNORE_CASE)
@@ -74,7 +74,7 @@ internal object CineplexSite {
         val seen = HashSet<String>()
         // cards opened with onclick="location.href='tview.php?id=…'"
         doc.select("[onclick]").forEach { el ->
-            val link = Regex("['\"]([^'\"]*(?:view|watch|player|tview)\\.php\\?id=\\d+[^'\"]*)['\"]").find(el.attr("onclick"))?.groupValues?.get(1) ?: return@forEach
+            val link = Regex("['\"]([^'\"]*(?:view|watch|player|tview)\\.php\\?(?:series_)?id=\\d+[^'\"]*)['\"]").find(el.attr("onclick"))?.groupValues?.get(1) ?: return@forEach
             val abs = try { URL(URL(url), link).toString() } catch (_: Exception) { return@forEach }
             val key = abs.substringBefore("&h=").substringBefore("#")
             if (!seen.add(key)) return@forEach
@@ -90,7 +90,7 @@ internal object CineplexSite {
             val key = href.substringBefore("&h=").substringBefore("#")
             if (!seen.add(key)) return@forEach
             val img = a.selectFirst("img") ?: a.parent()?.selectFirst("img") ?: a.parent()?.parent()?.selectFirst("img") ?: return@forEach
-            val title = img.attr("alt").trim().ifBlank { a.selectFirst("p, h3, h4")?.text()?.trim().orEmpty() }.ifBlank { a.text().trim() }
+            val title = img.attr("alt").trim().ifBlank { a.selectFirst("[title]")?.attr("title")?.trim().orEmpty() }.ifBlank { a.selectFirst("p, h3, h4")?.text()?.trim().orEmpty() }.ifBlank { a.text().trim() }
             if (title.length < 2) return@forEach
             val year = a.select("span").map { it.text().trim() }.firstOrNull { Regex("^(19|20)\\d{2}$").matches(it) }
             // keep the link exactly as the site writes it (the "&h=" part may be required by view.php)
@@ -115,7 +115,7 @@ internal object CineplexSite {
         var doc = get(url, timeoutMs)
         var html = doc.outerHtml().replace("\\/", "/").replace("&amp;", "&")
         // movie pages play from player.php?id=… — open it when this page has no video itself
-        val id0 = Regex("[?&]id=(\\d+)").find(url)?.groupValues?.get(1)
+        val id0 = Regex("[?&]id=(\\d+)").find(url)?.groupValues?.get(1)?.takeUnless { url.contains("series_id=") }
         if (!videoSrcVar.containsMatchIn(html) && id0 != null && !url.contains("/player.php")) {
             val playerUrl = doc.select("a[href*=player.php?id=$id0]").firstOrNull()?.absUrl("href")
                 ?: if (url.contains("/view.php")) "${BASE}player.php?id=$id0" else null
@@ -151,11 +151,11 @@ internal object CineplexSite {
                 out += MediaEntry(name.ifBlank { "Video" }, v, isFolder = false, isVideo = true, isImage = false, sourceOrder = out.size)
             }
         // episodes / seasons that stay on the same item page (watch.php?id=…&season=…&episode=…)
-        val id = Regex("[?&]id=(\\d+)").find(url)?.groupValues?.get(1)
+        val id = Regex("[?&](?:series_)?id=(\\d+)").find(url)?.groupValues?.get(1)
         if (id != null) {
             doc.select("a[href]").forEach { a ->
                 val h = a.absUrl("href")
-                if (h != url && h.contains("id=$id") && itemPath.containsMatchIn(h) && Regex("[?&](s|e|season|episode|ep)=").containsMatchIn(h)) {
+                if (h != url && h.contains("id=$id") && itemPath.containsMatchIn(h) && Regex("[?&](s|e|season|episode|ep|ep_id|episode_id)=").containsMatchIn(h)) {
                     val t = a.text().trim().ifBlank { a.attr("title") }
                     if (t.isNotBlank() && out.none { it.url == h }) out += MediaEntry(t, h, isFolder = true, isVideo = false, isImage = false, sourceOrder = out.size)
                 }

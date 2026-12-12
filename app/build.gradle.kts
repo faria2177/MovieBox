@@ -13,8 +13,8 @@ android {
         applicationId = "com.mboxpro.app"
         minSdk = 23
         targetSdk = 35
-        versionCode = 45
-        versionName = "4.10.1"
+        versionCode = 46
+        versionName = "4.10.2"
     }
 
     val hasReleaseKey = file("mboxpro.jks").let { it.exists() && it.length() > 0 } &&

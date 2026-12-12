@@ -57,6 +57,8 @@ internal object FmFtp {
     fun installTrust() {
         if (trustInstalled) return
         trustInstalled = true
+        // X509ExtendedTrustManager exists only on Android 7+ (API 24); on Android 6 skip it instead of crashing
+        if (android.os.Build.VERSION.SDK_INT < 24) return
         try {
             val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
             tmf.init(null as KeyStore?)
@@ -86,7 +88,7 @@ internal object FmFtp {
             HttpsURLConnection.setDefaultHostnameVerifier(HostnameVerifier { host, session ->
                 host == IP || defVerifier.verify(host, session)
             })
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
         }
     }
 

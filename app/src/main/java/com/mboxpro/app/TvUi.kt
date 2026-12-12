@@ -659,17 +659,42 @@ private fun TvHomeScreen(
 
 internal val rowCache = mutableStateMapOf<String, List<MediaEntry>>()
 
+/** Home rows: reload every 30 min while shown (new uploads appear without restarting);
+ *  an empty / failed row is retried after 1 min instead of staying "Nothing found". */
+internal object RowRefresh {
+    private val loadedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private const val FRESH_MS = 30 * 60_000L
+    private const val RETRY_MS = 60_000L
+
+    fun clear() = loadedAt.clear()
+
+    private suspend fun load(url: String) {
+        val r = scanFolder(url, 15000)
+        val list = r.getOrNull().orEmpty()
+            .filter { (it.isFolder || it.isVideo) && !it.name.startsWith("»") }
+            .sortedByDescending { it.sourceOrder }
+            .take(20)
+        // keep the old row if a refresh fails
+        if (list.isNotEmpty() || rowCache[url].isNullOrEmpty()) rowCache[url] = list
+        loadedAt[url] = System.currentTimeMillis()
+    }
+
+    suspend fun keepFresh(url: String) {
+        while (true) {
+            val age = System.currentTimeMillis() - (loadedAt[url] ?: 0L)
+            val limit = if (rowCache[url].isNullOrEmpty()) RETRY_MS else FRESH_MS
+            if (rowCache[url] == null || age >= limit) load(url)
+            val wait = (if (rowCache[url].isNullOrEmpty()) RETRY_MS else FRESH_MS) -
+                (System.currentTimeMillis() - (loadedAt[url] ?: 0L))
+            kotlinx.coroutines.delay(wait.coerceAtLeast(5_000L))
+        }
+    }
+}
+
 @Composable
 private fun TvCategoryRow(cat: Category, onCategory: (Category) -> Unit, onOpen: (Recommendation) -> Unit) {
     val cached = rowCache[cat.url]
-    LaunchedEffect(cat.url) {
-        if (rowCache[cat.url] == null) {
-            rowCache[cat.url] = scanFolder(cat.url, 15000).getOrNull().orEmpty()
-                .filter { (it.isFolder || it.isVideo) && !it.name.startsWith("»") }
-                .sortedByDescending { it.sourceOrder }
-                .take(20)
-        }
-    }
+    LaunchedEffect(cat.url) { RowRefresh.keepFresh(cat.url) }
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { TvSectionTitle(cat.name) }

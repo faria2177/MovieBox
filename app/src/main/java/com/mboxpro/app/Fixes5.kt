@@ -152,7 +152,8 @@ internal object RenderedSite {
             }
             return last
         } finally {
-            withContext(Dispatchers.Main) {
+            // NonCancellable: on timeout the coroutine is cancelled, but the hidden WebView must still be destroyed
+            withContext(kotlinx.coroutines.NonCancellable + Dispatchers.Main) {
                 try { web?.stopLoading(); web?.destroy() } catch (_: Exception) {}
             }
         }

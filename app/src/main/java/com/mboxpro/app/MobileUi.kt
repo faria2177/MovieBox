@@ -625,14 +625,7 @@ private fun MRowTitle(text: String, action: String? = null, onAction: (() -> Uni
 @Composable
 private fun MobileCategoryRow(cat: Category, onCategory: (Category) -> Unit, onOpen: (Recommendation) -> Unit) {
     val cached = rowCache[cat.url]
-    LaunchedEffect(cat.url) {
-        if (rowCache[cat.url] == null) {
-            rowCache[cat.url] = scanFolder(cat.url, 15000).getOrNull().orEmpty()
-                .filter { (it.isFolder || it.isVideo) && !it.name.startsWith("»") }
-                .sortedByDescending { it.sourceOrder }
-                .take(20)
-        }
-    }
+    LaunchedEffect(cat.url) { RowRefresh.keepFresh(cat.url) }
     Column {
         MRowTitle(cat.name, "See all") { onCategory(cat) }
         when {

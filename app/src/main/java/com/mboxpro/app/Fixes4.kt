@@ -206,3 +206,7 @@ internal object UpdateNotifier {
         }
     }
 }
+
+/** URLConnection.contentLengthLong needs Android 7 (API 24); this works on Android 6 too. */
+internal fun java.net.URLConnection.lengthCompat(): Long =
+    getHeaderField("Content-Length")?.trim()?.toLongOrNull() ?: contentLength.toLong()

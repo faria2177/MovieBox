@@ -191,11 +191,11 @@ internal object CineplexSite {
                 val season = Regex("[?&]season=(\\d+)").find(h)?.groupValues?.get(1)?.toIntOrNull() ?: 1
                 val ep = Regex("[?&](?:ep|episode|e)=(\\d+)").find(h)?.groupValues?.get(1)?.toIntOrNull()
                 if (ep == null) {
-                    if (h.contains("season=")) seasons.putIfAbsent(season, h)
+                    if (h.contains("season=")) if (!seasons.containsKey(season)) seasons[season] = h
                     return@forEach
                 }
                 val t = a.selectFirst("h3, h4, .ep-title, [class*=title]")?.text()?.trim().orEmpty()
-                eps.putIfAbsent("$season-$ep", Ep(season, ep, h, t))
+                if (!eps.containsKey("$season-$ep")) eps["$season-$ep"] = Ep(season, ep, h, t)
             }
             if (eps.isNotEmpty()) {
                 val currentSeason = Regex("[?&]season=(\\d+)").find(finalUrl)?.groupValues?.get(1)?.toIntOrNull() ?: eps.values.first().season

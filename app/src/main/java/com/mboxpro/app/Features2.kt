@@ -151,7 +151,7 @@ internal object FileSizeCache {
                 instanceFollowRedirects = true
                 setRequestProperty("User-Agent", "Mozilla/5.0")
             }
-            val len = conn.contentLengthLong
+            val len = conn.lengthCompat()
             conn.disconnect()
             len
         } catch (_: Exception) {
@@ -577,7 +577,7 @@ internal fun CastToTvSheet(item: PlayItem, onDismiss: () -> Unit) {
    ============================================================================ */
 internal object WatchNext {
     fun publish(c: Context, item: PlayItem, position: Long, duration: Long) {
-        if (!isTvDevice(c) || duration <= 0 || item.url.startsWith("content:") || item.url.startsWith("file:")) return
+        if (android.os.Build.VERSION.SDK_INT < 26 || !isTvDevice(c) || duration <= 0 || item.url.startsWith("content:") || item.url.startsWith("file:")) return
         Thread {
             try {
                 val p = c.getSharedPreferences("mboxpro_watchnext", Context.MODE_PRIVATE)
@@ -593,9 +593,10 @@ internal object WatchNext {
                     .setInternalProviderId(item.url.hashCode().toString())
                     .setIntent(playIntent(c, item.title, item.url))
                 val values = builder.build().toContentValues()
-                if (existing > 0) {
-                    c.contentResolver.update(androidx.tvprovider.media.tv.TvContractCompat.buildWatchNextProgramUri(existing), values, null, null)
-                } else {
+                // if the user removed the card from the TV home screen, update() changes nothing: add it again
+                val updated = existing > 0 &&
+                    c.contentResolver.update(androidx.tvprovider.media.tv.TvContractCompat.buildWatchNextProgramUri(existing), values, null, null) > 0
+                if (!updated) {
                     val uri = c.contentResolver.insert(androidx.tvprovider.media.tv.TvContractCompat.WatchNextPrograms.CONTENT_URI, values)
                     uri?.lastPathSegment?.toLongOrNull()?.let { p.edit().putLong(key, it).apply() }
                 }
@@ -650,6 +651,7 @@ internal fun clearCaches(c: Context) {
     c.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
     java.io.File(c.filesDir, "mboxpro_thumbnails").listFiles()?.forEach { it.deleteRecursively() }
     rowCache.clear()
+    RowRefresh.clear()
 }
 
 internal fun exportBackup(c: Context): String {

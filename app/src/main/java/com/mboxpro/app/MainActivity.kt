@@ -586,7 +586,7 @@ internal object DownloadQueueManager {
                     throw Exception("Server HTTP $responseCode")
                 }
 
-                val contentLength = conn.contentLengthLong
+                val contentLength = conn.lengthCompat()
                 val totalBytes = if (contentLength > 0L) existingBytes + contentLength else -1L
                 updateTask(id) { it.copy(downloadedBytes = existingBytes, totalBytes = totalBytes) }
 

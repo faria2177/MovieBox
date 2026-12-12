@@ -501,7 +501,7 @@ internal object Updater {
                     }
                     break
                 }
-                val total = conn.contentLengthLong.takeIf { it > 0 } ?: info.size
+                val total = conn.lengthCompat().takeIf { it > 0 } ?: info.size
                 conn.inputStream.use { input ->
                     out.outputStream().use { output ->
                         val buf = ByteArray(32 * 1024)

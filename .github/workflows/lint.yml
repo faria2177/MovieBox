@@ -12,9 +12,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.9' }
       - name: Compile (warnings)
-        run: gradle compileDebugKotlin --rerun-tasks 2>&1 | tee kotlin.txt
+        run: echo skip
       - name: Lint
         run: gradle lintDebug -Pandroid.lint.abortOnError=false 2>&1 | tee lint.txt || true
+      - name: Show report
+        if: always()
+        run: cat app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -2284,8 +2284,7 @@ internal fun apiPosterHint(url: String): String? = apiPosterHintRaw(url)?.also {
 internal object PosterFallback {
     private val itemFor = ConcurrentHashMap<String, String>()
     val titles = ConcurrentHashMap<String, String>()
-    fun register(image: String, itemUrl: String) { itemFor.putIfAbsentCompat(image, itemUrl) }
-    private fun <K, V> ConcurrentHashMap<K, V>.putIfAbsentCompat(k: K, v: V) { if (!containsKey(k)) put(k, v) }
+    fun register(image: String, itemUrl: String) { if (!itemFor.containsKey(image)) itemFor[image] = itemUrl }
     suspend fun find(context: Context, image: String): String? {
         val item = itemFor[image] ?: return null
         return try { TitlePoster.find(context, item, titles[item]) } catch (_: Exception) { null }

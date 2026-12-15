@@ -179,8 +179,8 @@ fun TvMBoxApp() {
     LaunchedEffect(favorites) { saveRecList(context, profileKey("saved_items"), favorites) }
     LaunchedEffect(recent) { saveRecList(context, profileKey("recent_items"), recent) }
 
-    LaunchedEffect(selectedServerId) { CircleNewCategories.load(); FmFtp.loadCategories() }
-    LaunchedEffect(selectedServerId, kidsMode, circleNewCategories.size, fmFtpCategories.size) {
+    LaunchedEffect(selectedServerId) { CircleNewCategories.load(); FmFtp.loadCategories(); CircleHdCategories.load() }
+    LaunchedEffect(selectedServerId, kidsMode, circleNewCategories.size, fmFtpCategories.size, circleHdCategories.size) {
         recLoading = true
         recommendations = emptyList()
         val warmup = NaturalBdApi.warmupUrlFor(currentServer.categories.firstOrNull()?.url)

@@ -992,6 +992,17 @@ internal val builtInServers = listOf(
         categories = listOf(
             Category("Latest", "http://hd.circleftp.net/"),
             Category("Action", "http://hd.circleftp.net/genre/action.html"),
+            Category("Adventure", "http://hd.circleftp.net/genre/adventure.html"),
+            Category("Animation", "http://hd.circleftp.net/genre/animation.html"),
+            Category("Comedy", "http://hd.circleftp.net/genre/comedy.html"),
+            Category("Crime", "http://hd.circleftp.net/genre/crime.html"),
+            Category("Drama", "http://hd.circleftp.net/genre/drama.html"),
+            Category("Fantasy", "http://hd.circleftp.net/genre/fantasy.html"),
+            Category("Horror", "http://hd.circleftp.net/genre/horror.html"),
+            Category("Mystery", "http://hd.circleftp.net/genre/mystery.html"),
+            Category("Romance", "http://hd.circleftp.net/genre/romance.html"),
+            Category("Sci-Fi", "http://hd.circleftp.net/genre/sci-fi.html"),
+            Category("Thriller", "http://hd.circleftp.net/genre/thriller.html"),
             Category("🌐 Website", "http://hd.circleftp.net/#web")
         )
     ),
@@ -1109,6 +1120,7 @@ internal val servers: List<MediaServer>
         when {
             s.id == "circlenew" && circleNewCategories.isNotEmpty() -> s.copy(categories = circleNewCategories)
             s.id == "fmftp" && fmFtpCategories.isNotEmpty() -> s.copy(categories = fmFtpCategories)
+            s.id == "circlehd" && circleHdCategories.isNotEmpty() -> s.copy(categories = circleHdCategories)
             else -> s
         }
     } + customServers

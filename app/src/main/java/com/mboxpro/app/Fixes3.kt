@@ -99,8 +99,8 @@ internal object TitlePoster {
         ""
     }
 
-    suspend fun find(context: Context, folderUrl: String): String? = withContext(Dispatchers.IO) {
-        val name = lastName(folderUrl)
+    suspend fun find(context: Context, folderUrl: String, nameOverride: String? = null): String? = withContext(Dispatchers.IO) {
+        val name = nameOverride?.takeIf { it.isNotBlank() } ?: lastName(folderUrl)
         if (name.isBlank() || yearFolder.matches(name)) return@withContext null
         val ct = cleanMediaTitle(name)
         if (ct.title.length < 2) return@withContext null

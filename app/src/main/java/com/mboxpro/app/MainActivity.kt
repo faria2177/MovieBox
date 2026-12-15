@@ -871,7 +871,17 @@ internal object InternalStorageStore {
 
                 if (bytes.isNotEmpty()) {
                     FileOutputStream(file).use { it.write(bytes) }
-                    return@withPermit readBitmapFromInternalFile(file)
+                    readBitmapFromInternalFile(file)?.let { return@withPermit it }
+                    file.delete()   // not a real image (placeholder / HTML page)
+                }
+                // the site's own thumbnail failed: find the poster by title instead
+                val alt = PosterFallback.find(context, url)
+                if (!alt.isNullOrBlank() && alt != url) {
+                    val b2 = fetchImageBytes(alt) ?: ByteArray(0)
+                    if (b2.isNotEmpty()) {
+                        FileOutputStream(file).use { it.write(b2) }
+                        return@withPermit readBitmapFromInternalFile(file)
+                    }
                 }
             } catch (_: Exception) {
             }
@@ -1741,11 +1751,44 @@ internal object GenericHtmlSite {
         Result.failure(e)
     }
 
+    private val placeholder = Regex("(blank|placeholder|loading|lazy|spacer|pixel|1x1|transparent)\\.(gif|png|svg|jpg)|\\.svg($|\\?)", RegexOption.IGNORE_CASE)
+    private val imgExt = Regex("\\.(jpe?g|png|webp|avif|gif)($|\\?)", RegexOption.IGNORE_CASE)
+
     private fun imgSrc(el: org.jsoup.nodes.Element?): String? {
         if (el == null) return null
-        listOf("data-src", "data-original", "data-lazy-src", "src").forEach { a ->
+        fun okUrl(v: String) = v.isNotBlank() && !v.startsWith("data:") && !placeholder.containsMatchIn(v)
+        listOf("data-src", "data-original", "data-lazy-src", "data-lazy", "data-img", "data-poster", "data-bg", "src").forEach { a ->
             val v = el.absUrl(a)
-            if (v.isNotBlank() && !v.startsWith("data:")) return v
+            if (okUrl(v)) return v
+        }
+        listOf("data-srcset", "srcset").forEach { a ->
+            val first = el.attr(a).split(",").firstOrNull()?.trim()?.substringBefore(" ").orEmpty()
+            if (first.isNotBlank()) {
+                val f = try { URL(URL(el.baseUri()), first).toString() } catch (_: Exception) { "" }
+                if (okUrl(f)) return f
+            }
+        }
+        el.attributes().forEach { at ->
+            val v = at.value.trim()
+            if (imgExt.containsMatchIn(v) && !v.contains(" ")) {
+                val f = try { URL(URL(el.baseUri()), v).toString() } catch (_: Exception) { "" }
+                if (okUrl(f)) return f
+            }
+        }
+        return null
+    }
+
+    private fun bgImage(el: org.jsoup.nodes.Element?): String? {
+        var e = el
+        repeat(3) {
+            val cur = e ?: return null
+            (listOf(cur) + cur.select("[style*=background]")).forEach { x ->
+                Regex("url\\(['\"]?([^'\")]+)").find(x.attr("style"))?.groupValues?.get(1)?.let { raw ->
+                    val f = try { URL(URL(x.baseUri()), raw.trim()).toString() } catch (_: Exception) { null }
+                    if (f != null && !placeholder.containsMatchIn(f)) return f
+                }
+            }
+            e = cur.parent()
         }
         return null
     }
@@ -1778,7 +1821,8 @@ internal object GenericHtmlSite {
             if (!u.host.equals(host, true)) return@forEach
             if (videoUrlRegex.matches(href)) return@forEach
             val img = a.selectFirst("img") ?: a.parent()?.selectFirst("img")?.takeIf { a.parent()?.select("a[href]")?.size == 1 }
-                ?: return@forEach
+            val bg = if (img == null) bgImage(a) else null
+            if (img == null && bg == null) return@forEach
             if (!seen.add(href)) return@forEach
             val generic = setOf("play", "watch", "watch now", "download", "hd", "details", "view", "more", "now", "play now", "click here")
             fun good(t: String?): String? = t?.trim()?.takeIf { it.length >= 2 && it.lowercase() !in generic }
@@ -1791,9 +1835,10 @@ internal object GenericHtmlSite {
                 if (heading != null) break
                 anc = e.parent()
             }
-            val title = good(img.attr("alt")) ?: heading ?: good(a.attr("title")) ?: good(a.text())
+            val title = good(img?.attr("alt")) ?: heading ?: good(a.attr("title")) ?: good(a.text())
                 ?: URLDecoder.decode(u.path.substringAfterLast("/").substringBeforeLast("."), "UTF-8").replace("-", " ").trim()
-            imgSrc(img)?.let { posterHints[href] = it }
+            (imgSrc(img) ?: bgImage(img) ?: bg)?.let { posterHints[href] = it }
+            PosterFallback.titles[href] = title
             out += MediaEntry(name = title, url = href, isFolder = true, isVideo = false, isImage = false, sourceOrder = order--)
         }
 
@@ -2233,7 +2278,21 @@ internal fun isWebOnlySite(url: String): Boolean = try {
 internal fun isApiCategory(url: String): Boolean =
     CircleNewApi.handles(url) || KhulnaplexSite.handles(url) || NaturalBdApi.handles(url) || CtgHallApi.handles(url) || GenericHtmlSite.handles(url) || RenderedSite.handles(url) || IptvIdn.handles(url) || IhubSite.handles(url) || FmFtp.handles(url) || CineplexSite.handles(url) || MediaServerSite.handles(url)
 
-internal fun apiPosterHint(url: String): String? =
+internal fun apiPosterHint(url: String): String? = apiPosterHintRaw(url)?.also { PosterFallback.register(it, url) }
+
+/** When a site's thumbnail can't be downloaded, look the title up instead (Circle catalog / TMDB). */
+internal object PosterFallback {
+    private val itemFor = ConcurrentHashMap<String, String>()
+    val titles = ConcurrentHashMap<String, String>()
+    fun register(image: String, itemUrl: String) { itemFor.putIfAbsentCompat(image, itemUrl) }
+    private fun <K, V> ConcurrentHashMap<K, V>.putIfAbsentCompat(k: K, v: V) { if (!containsKey(k)) put(k, v) }
+    suspend fun find(context: Context, image: String): String? {
+        val item = itemFor[image] ?: return null
+        return try { TitlePoster.find(context, item, titles[item]) } catch (_: Exception) { null }
+    }
+}
+
+internal fun apiPosterHintRaw(url: String): String? =
     NaturalBdApi.posterHint(url) ?: KhulnaplexSite.posterHint(url) ?: CircleNewApi.posterHint(url) ?: CtgHallApi.posterHint(url) ?: GenericHtmlSite.posterHint(url) ?: RenderedSite.posterHint(url) ?: IptvIdn.posterHint(url) ?: IhubSite.posterHint(url) ?: FmFtp.posterHint(url) ?: CineplexSite.posterHint(url) ?: MediaServerSite.posterHint(url)
 
 internal suspend fun scanCategoryRecommendations(category: Category): List<Recommendation> = withContext(Dispatchers.IO) {

@@ -260,11 +260,28 @@ internal val bgPalettes = listOf(
         darkPrimaryText = Color(0xFFFCF7F0),
         darkMutedText = Color(0xFFC7B9A5),
         darkAccent = Color(0xFFE5A454)
+    ),
+    BgPalette(
+        id = "moviebox",
+        label = "MovieBox",
+        swatchColor = Color(0xFF08C962),
+        lightBg = Color(0xFFF2FBF6),
+        lightCard = Color(0xFFE5F6EC),
+        lightTag = Color(0xFFD8F1E2),
+        lightPrimaryText = Color(0xFF0C2A1C),
+        lightMutedText = Color(0xFF5E7E6D),
+        lightAccent = Color(0xFF07A850),
+        darkBg = Color(0xFF0E1013),
+        darkCard = Color(0xFF171B22),
+        darkTag = Color(0xFF232A33),
+        darkPrimaryText = Color(0xFFF4F7F5),
+        darkMutedText = Color(0xFF92969E),
+        darkAccent = Color(0xFF08C962)
     )
 )
 
-internal var appDarkMode by mutableStateOf(false)
-internal var selectedPaletteId by mutableStateOf("cool_blue")
+internal var appDarkMode by mutableStateOf(true)
+internal var selectedPaletteId by mutableStateOf("moviebox")
 internal var downloadsEnabled by mutableStateOf(true)
 internal var downloadOnlyMp4Mkv by mutableStateOf(false)
 
@@ -2570,8 +2587,8 @@ class MainActivity : ComponentActivity() {
         keepTvAwake(this)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val prefs = getSharedPreferences("mboxpro_settings", MODE_PRIVATE)
-        appDarkMode = prefs.getBoolean("dark_theme", false)
-        selectedPaletteId = prefs.getString("bg_palette", "cool_blue") ?: "cool_blue"
+        appDarkMode = prefs.getBoolean("dark_theme", true)
+        selectedPaletteId = prefs.getString("bg_palette", "moviebox") ?: "moviebox"
         downloadsEnabled = prefs.getBoolean("downloads_enabled", true)
         downloadOnlyMp4Mkv = prefs.getBoolean("download_only_mp4_mkv", false)
         selectedServerId = prefs.getString("selected_server", "dhakaflix") ?: "dhakaflix"

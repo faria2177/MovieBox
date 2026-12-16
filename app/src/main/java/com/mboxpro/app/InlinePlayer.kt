@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -250,7 +251,7 @@ internal fun FloatingMiniPlayer(bottomInset: androidx.compose.ui.unit.Dp, onExpa
                 .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
                 .background(Color.Black)
                 .pointerInput(Unit) {
-                    androidx.compose.foundation.gestures.detectDragGestures { ch, d -> ch.consume(); offX += d.x; offY += d.y }
+                    detectDragGestures { ch, d -> ch.consume(); offX += d.x; offY += d.y }
                 }
         ) {
             androidx.compose.runtime.key(item.url) {

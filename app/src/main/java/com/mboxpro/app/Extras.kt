@@ -1,5 +1,27 @@
 package com.mboxpro.app
 
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.ChildCare
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.ClosedCaption
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Cast
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.ui.focus.focusRequester
 
 import android.Manifest
@@ -1030,46 +1052,108 @@ internal fun TmdbInfoBlock(title: String, seriesHint: Boolean, tv: Boolean = fal
    ============================================================================ */
 @Composable
 internal fun ProPage(title: String, onBack: () -> Unit, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().background(TvBg).statusBarsPadding().navigationBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(42.dp).tvClickable(CircleShape) { onBack() }.background(TvCard), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.ArrowBack, "Back", tint = Color.White)
+    Column(Modifier.fillMaxSize().background(TvBg)) {
+        Box(
+            Modifier.fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(TvAccent.copy(alpha = 0.22f), TvBg)))
+                .statusBarsPadding()
+                .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 6.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(42.dp).tvClickable(CircleShape) { onBack() }.background(TvCard.copy(alpha = 0.9f)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.ArrowBack, "Back", tint = Color.White)
+                }
+                Spacer(Modifier.width(14.dp))
+                Column {
+                    Text(title, color = TvText, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("MBox Pro ${BuildConfigInfo.versionName}", color = TvMuted, fontSize = 12.sp)
+                }
             }
-            Spacer(Modifier.width(12.dp))
-            Text(title, color = TvText, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
         }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 40.dp), content = content)
+        LazyColumn(Modifier.fillMaxSize().navigationBarsPadding(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 40.dp), content = content)
+    }
+}
+
+/** Icon picked from the setting's title so every row gets a matching symbol. */
+private fun settingIcon(title: String): androidx.compose.ui.graphics.vector.ImageVector {
+    val t = title.lowercase()
+    return when {
+        "profile" in t -> Icons.Filled.Person
+        "pin" in t -> Icons.Filled.Lock
+        "kids" in t -> Icons.Filled.ChildCare
+        "theme" in t -> Icons.Filled.Palette
+        "server" in t -> Icons.Filled.Dns
+        "tmdb" in t || "movie info" in t -> Icons.Filled.Info
+        "subtitle" in t -> Icons.Filled.ClosedCaption
+        "player" in t -> Icons.Filled.PlayCircle
+        "wi-fi" in t || "wifi" in t -> Icons.Filled.Wifi
+        "mp4" in t || "mkv" in t -> Icons.Filled.Movie
+        "downloaded" in t || "offline" in t -> Icons.Filled.VideoLibrary
+        "download" in t -> Icons.Filled.Download
+        "cache" in t -> Icons.Filled.CleaningServices
+        "restore" in t -> Icons.Filled.Restore
+        "back up" in t || "backup" in t -> Icons.Filled.Backup
+        "phone" in t || "tv" in t || "remote" in t -> Icons.Filled.Cast
+        "update" in t -> Icons.Filled.SystemUpdate
+        "crash" in t || "report" in t -> Icons.Filled.BugReport
+        "storage" in t -> Icons.Filled.Storage
+        "app" == t -> Icons.Filled.Apps
+        else -> Icons.Filled.Tune
+    }
+}
+
+@Composable
+private fun SettingIconTile(title: String) {
+    Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(TvAccent.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
+        Icon(settingIcon(title), null, tint = TvAccent, modifier = Modifier.size(20.dp))
     }
 }
 
 @Composable
 private fun SettingHeader(text: String) {
-    Text(text, color = TvAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 22.dp, bottom = 8.dp))
+    Row(Modifier.padding(start = 2.dp, top = 26.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(width = 3.dp, height = 14.dp).clip(RoundedCornerShape(2.dp)).background(TvAccent))
+        Spacer(Modifier.width(8.dp))
+        Text(text.uppercase(), color = TvMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+    }
 }
 
 @Composable
 private fun SettingSwitch(title: String, sub: String, value: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 4.dp).tvClickable(RoundedCornerShape(12.dp), 1.02f) { onChange(!value) }
-            .background(TvCard).padding(horizontal = 14.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().padding(vertical = 3.dp).tvClickable(RoundedCornerShape(14.dp), 1.02f) { onChange(!value) }
+            .background(TvCard).border(1.dp, Color.White.copy(alpha = 0.05f), RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        SettingIconTile(title)
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(title, color = TvText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            Text(sub, color = TvMuted, fontSize = 12.sp)
+            if (sub.isNotBlank()) Text(sub, color = TvMuted, fontSize = 12.sp)
         }
-        Switch(checked = value, onCheckedChange = onChange, colors = SwitchDefaults.colors(checkedTrackColor = TvAccent))
+        Switch(
+            checked = value, onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(checkedTrackColor = TvAccent, checkedThumbColor = Color.White, uncheckedTrackColor = TvBg, uncheckedThumbColor = TvMuted, uncheckedBorderColor = TvMuted.copy(alpha = 0.5f))
+        )
     }
 }
 
 @Composable
 private fun SettingButton(title: String, sub: String, onClick: () -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().padding(vertical = 4.dp).tvClickable(RoundedCornerShape(12.dp), 1.02f) { onClick() }
-            .background(TvCard).padding(horizontal = 14.dp, vertical = 13.dp)
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 3.dp).tvClickable(RoundedCornerShape(14.dp), 1.02f) { onClick() }
+            .background(TvCard).border(1.dp, Color.White.copy(alpha = 0.05f), RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(title, color = TvText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        if (sub.isNotBlank()) Text(sub, color = TvMuted, fontSize = 12.sp)
+        SettingIconTile(title)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = TvText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            if (sub.isNotBlank()) Text(sub, color = TvMuted, fontSize = 12.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+        Icon(Icons.Filled.ChevronRight, null, tint = TvMuted.copy(alpha = 0.7f))
     }
 }
 
@@ -1150,16 +1234,7 @@ internal fun ProSettingsScreen(onBack: () -> Unit, onOpenDownloads: () -> Unit, 
         }
 
         item { SettingHeader("Theme") }
-        item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(proThemes) { t ->
-                    TvChip(t.label, selected = t.id == proThemeId) {
-                        proThemeId = t.id
-                        prefs.edit().putString("pro_theme", t.id).apply()
-                    }
-                }
-            }
-        }
+        item { ThemePickerGrid { id -> proThemeId = id; prefs.edit().putString("pro_theme", id).apply() } }
 
         item { SettingHeader("Server") }
         item {
@@ -1181,7 +1256,7 @@ internal fun ProSettingsScreen(onBack: () -> Unit, onOpenDownloads: () -> Unit, 
                 }
             }
         }
-        item { Text("Add your own server (folder index / h5ai)", color = TvText, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp)) }
+        item { Text("Add your own server (folder index / h5ai)", color = TvMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp, start = 2.dp)) }
         item { ProField(newServerName, { newServerName = it }, "Server name, e.g. My FTP") }
         item {
             ProField(

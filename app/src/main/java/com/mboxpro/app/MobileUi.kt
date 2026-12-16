@@ -589,7 +589,7 @@ private fun MobileHome(
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            BrandWordmark(height = 30.dp)
+            BrandWordmark(height = 22.dp)
             Spacer(Modifier.weight(1f))
             Row(
                 Modifier
@@ -959,23 +959,8 @@ private fun MobileMore(onDownloaded: () -> Unit, onSettings: () -> Unit, onDownl
                         Spacer(Modifier.width(12.dp))
                         Text("Theme", color = TvText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     }
-                    Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        proThemes.forEach { t ->
-                            val sel = t.id == proThemeId
-                            Row(
-                                Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(t.card)
-                                    .border(2.dp, if (sel) t.accent else Color.Transparent, RoundedCornerShape(12.dp))
-                                    .clickable { proThemeId = t.id; prefs.edit().putString("pro_theme", t.id).apply() }
-                                    .padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(Modifier.size(18.dp).clip(CircleShape).background(Brush.linearGradient(listOf(t.accent, t.accent2))))
-                                Spacer(Modifier.width(8.dp))
-                                Text(t.label.substringBefore(" ("), color = t.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                            }
-                        }
-                    }
+                    Spacer(Modifier.height(12.dp))
+                    ThemePickerGrid { id -> proThemeId = id; prefs.edit().putString("pro_theme", id).apply() }
                 }
             }
 

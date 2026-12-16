@@ -1,5 +1,6 @@
 package com.mboxpro.app
 
+import androidx.compose.material.icons.filled.CheckCircle
 import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -108,8 +109,50 @@ internal val proThemes = listOf(
         accent = Color(0xFF08C962), accent2 = Color(0xFF07A850), text = Color(0xFFF4F7F5), muted = Color(0xFF92969E)),
     ProTheme("pink", "MBox Pro (Pink)",
         bg = Color(0xFF0D0A12), bg2 = Color(0xFF1A0F1C), panel = Color(0xFF15111C), card = Color(0xFF1E1826),
-        accent = Color(0xFFFF2E93), accent2 = Color(0xFFB026FF), text = Color(0xFFF4F1F8), muted = Color(0xFF9C94AA))
+        accent = Color(0xFFFF2E93), accent2 = Color(0xFFB026FF), text = Color(0xFFF4F1F8), muted = Color(0xFF9C94AA)),
+    ProTheme("cinema_red", "Cinema Red",
+        bg = Color(0xFF0B0B0B), bg2 = Color(0xFF141414), panel = Color(0xFF121212), card = Color(0xFF1C1C1C),
+        accent = Color(0xFFE50914), accent2 = Color(0xFFB20710), text = Color(0xFFF5F5F5), muted = Color(0xFF9E9E9E)),
+    ProTheme("ocean_blue", "Ocean Blue",
+        bg = Color(0xFF0A111E), bg2 = Color(0xFF0F1A2E), panel = Color(0xFF0E1726), card = Color(0xFF16213A),
+        accent = Color(0xFF3B82F6), accent2 = Color(0xFF06B6D4), text = Color(0xFFF1F5FB), muted = Color(0xFF8B9AB4))
 )
+
+/** Theme picker used in Settings and Me: preview cards, 2 per row. */
+@Composable
+internal fun ThemePickerGrid(onPick: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        proThemes.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                pair.forEach { t ->
+                    val sel = t.id == proThemeId
+                    Column(
+                        Modifier.weight(1f).tvClickable(RoundedCornerShape(14.dp), 1.03f) { onPick(t.id) }
+                            .background(t.bg)
+                            .border(2.dp, if (sel) t.accent else Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                            .padding(10.dp)
+                    ) {
+                        // mini preview: a card + accent button
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(width = 22.dp, height = 30.dp).clip(RoundedCornerShape(4.dp)).background(t.card))
+                            Spacer(Modifier.width(6.dp))
+                            Column {
+                                Box(Modifier.size(width = 46.dp, height = 6.dp).clip(RoundedCornerShape(3.dp)).background(t.text.copy(alpha = 0.85f)))
+                                Spacer(Modifier.height(4.dp))
+                                Box(Modifier.size(width = 30.dp, height = 10.dp).clip(RoundedCornerShape(5.dp)).background(Brush.linearGradient(listOf(t.accent, t.accent2))))
+                            }
+                            Spacer(Modifier.weight(1f))
+                            if (sel) Icon(Icons.Filled.CheckCircle, null, tint = t.accent, modifier = Modifier.size(18.dp))
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(t.label.substringBefore(" ("), color = t.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
 
 internal var proThemeId by mutableStateOf("moviebox")
 private val pt: ProTheme get() = proThemes.firstOrNull { it.id == proThemeId } ?: proThemes.first()
@@ -406,7 +449,7 @@ private fun TvSidebar(
             ) { Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(22.dp)) }
             if (!collapsed) {
                 Spacer(Modifier.width(10.dp))
-                BrandWordmark(height = 26.dp)
+                BrandWordmark(height = 20.dp)
             }
         }
         Spacer(Modifier.height(14.dp))

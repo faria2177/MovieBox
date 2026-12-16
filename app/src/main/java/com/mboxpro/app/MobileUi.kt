@@ -589,8 +589,7 @@ private fun MobileHome(
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("MBox", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-            Text(" Pro", color = TvAccent, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+            BrandWordmark(height = 30.dp)
             Spacer(Modifier.weight(1f))
             Row(
                 Modifier

@@ -406,8 +406,7 @@ private fun TvSidebar(
             ) { Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(22.dp)) }
             if (!collapsed) {
                 Spacer(Modifier.width(10.dp))
-                Text("MBox", color = TvText, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
-                Text(" Pro", color = TvAccent, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+                BrandWordmark(height = 26.dp)
             }
         }
         Spacer(Modifier.height(14.dp))

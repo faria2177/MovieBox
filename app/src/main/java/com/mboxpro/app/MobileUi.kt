@@ -20,6 +20,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -1132,10 +1133,28 @@ private fun MobileDetailScreen(
     var hideWatched by remember(location.url) { mutableStateOf(false) }
     val wv = WatchedStore.version
     val videos = entries.filter { it.isVideo }.filter { !hideWatched || !WatchedStore.isWatched(context, it.url) }
-    val folders = sortEntries(entries.filter { it.isFolder }, sortMode)
+    val folders = sortEntries(entries.filter { it.isFolder && !(videos.isEmpty() && SeasonUi.seasonNo(it.name) != null) }, sortMode)
     val poster = location.poster ?: entries.firstOrNull { it.isImage }?.url
-    val queue = videos.map { PlayItem(it.name, it.url) }
-    val isSeries = videos.size > 1 || looksLikeSeries(location.title)
+    // Series (MovieBox style): season folders become a Season picker, episodes become number chips
+    val seasonFolders = remember(entries) {
+        entries.filter { it.isFolder && SeasonUi.seasonNo(it.name) != null }.sortedBy { SeasonUi.seasonNo(it.name) }
+    }
+    var seasonIdx by remember(location.url) { mutableStateOf(0) }
+    var seasonVideos by remember(location.url) { mutableStateOf<List<MediaEntry>?>(null) }
+    var showSeasons by remember(location.url) { mutableStateOf(false) }
+    var showAllEpisodes by remember(location.url) { mutableStateOf(false) }
+    val seasonUrl = seasonFolders.getOrNull(seasonIdx)?.url
+    LaunchedEffect(seasonUrl, videos.isEmpty()) {
+        if (seasonUrl != null && videos.isEmpty()) {
+            seasonVideos = null
+            seasonVideos = scanFolder(seasonUrl, 15000).getOrNull().orEmpty().filter { it.isVideo }
+                .sortedWith(compareBy({ SeasonUi.episodeNo(it.name) ?: Int.MAX_VALUE }, { it.name }))
+        }
+    }
+    val usesSeasons = seasonFolders.isNotEmpty() && videos.isEmpty()
+    val epVideos = if (usesSeasons) seasonVideos.orEmpty() else videos
+    val queue = epVideos.map { PlayItem(it.name, it.url) }
+    val isSeries = epVideos.size > 1 || usesSeasons || looksLikeSeries(location.title)
     // MovieBox style: the video plays right here at the top of the page
     var inlineIndex by remember(location.url) { mutableStateOf<Int?>(null) }
     val inlineItem = inlineIndex?.let { queue.getOrNull(it) }
@@ -1185,7 +1204,7 @@ private fun MobileDetailScreen(
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(Modifier.padding(horizontal = 16.dp)) {
-                    if (videos.isNotEmpty()) {
+                    if (epVideos.isNotEmpty() && inlineItem == null) {
                         Row(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                                 .background(Brush.linearGradient(listOf(TvAccent, TvAccent2)))
@@ -1195,7 +1214,7 @@ private fun MobileDetailScreen(
                         ) {
                             Icon(Icons.Filled.PlayArrow, null, tint = Color.White)
                             Spacer(Modifier.width(6.dp))
-                            Text(if (isSeries && videos.size > 1) "Play E1" else "Play", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text(if (isSeries && epVideos.size > 1) (if (usesSeasons) "Play S%02d E%02d".format(SeasonUi.seasonNo(seasonFolders[seasonIdx].name) ?: 1, SeasonUi.episodeNo(epVideos[0].name) ?: 1) else "Play E1") else "Play", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                         }
                         Spacer(Modifier.height(10.dp))
                     }
@@ -1211,6 +1230,22 @@ private fun MobileDetailScreen(
                 }
             }
 
+            if (isSeries && (usesSeasons || epVideos.size > 1)) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    SeriesPicker(
+                        seasons = seasonFolders.map { it.name },
+                        seasonIdx = seasonIdx,
+                        usesSeasons = usesSeasons,
+                        episodes = epVideos,
+                        loading = usesSeasons && seasonVideos == null,
+                        playing = inlineIndex,
+                        allOpen = showAllEpisodes,
+                        onSeasonClick = { showSeasons = true },
+                        onAll = { showAllEpisodes = !showAllEpisodes },
+                        onEpisode = { i -> MiniPlayer.close(); inlineIndex = i }
+                    )
+                }
+            }
             if (videos.isNotEmpty() || folders.any { it.name.contains("season", true) }) {
                 item(span = { GridItemSpan(maxLineSpan) }) { TmdbInfoBlock(location.title, isSeries) }
             }
@@ -1226,9 +1261,9 @@ private fun MobileDetailScreen(
                 item(span = { GridItemSpan(maxLineSpan) }) { Text("Nothing here", color = TvMuted, modifier = Modifier.padding(16.dp)) }
             }
 
-            if (videos.size > 1 || (videos.size == 1 && folders.isEmpty())) {
-                item(span = { GridItemSpan(maxLineSpan) }) { MRowTitle(if (videos.size > 1) "Episodes (${videos.size})" else "Video files") }
-                videos.forEachIndexed { i, v ->
+            if ((epVideos.size > 1 && showAllEpisodes) || (epVideos.size == 1 && (folders.isEmpty() || usesSeasons))) {
+                item(span = { GridItemSpan(maxLineSpan) }) { MRowTitle(if (epVideos.size > 1) "Episodes (${epVideos.size})" else "Video files") }
+                epVideos.forEachIndexed { i, v ->
                     item(span = { GridItemSpan(maxLineSpan) }, key = "v" + v.url) {
                         Row(
                             Modifier
@@ -1286,6 +1321,10 @@ private fun MobileDetailScreen(
         }
       }
 
+        if (showSeasons) {
+            SeasonSheet(seasonFolders.map { it.name }, seasonIdx, onPick = { seasonIdx = it; showSeasons = false; inlineIndex = null }, onDismiss = { showSeasons = false })
+        }
+
         // ভাসমান Back বাটন
         Box(
             Modifier
@@ -1338,4 +1377,129 @@ internal fun ResumeRemainingText(url: String) {
 
 private fun Modifier.verticalScrollSafe(): Modifier = composed {
     this.verticalScroll(rememberScrollState())
+}
+
+
+/* ---------------- Series picker (MovieBox style) ---------------- */
+internal object SeasonUi {
+    private val seasonRe = Regex("(?i)(?:^|[^a-z])(?:season|seasons|s)\\s*[-_.]?\\s*0*(\\d{1,2})(?![0-9])(?!\\s*e\\d)")
+    private val epRe = listOf(
+        Regex("(?i)s\\d{1,2}\\s*[-_. ]?\\s*e(?:p)?\\s*0*(\\d{1,3})"),
+        Regex("(?i)(?:episode|ep|e)\\s*[-_.]?\\s*0*(\\d{1,3})(?![0-9])"),
+        Regex("(?i)\\b(\\d{1,3})x0*(\\d{1,3})\\b")
+    )
+    fun seasonNo(name: String): Int? {
+        val n = name.substringBeforeLast(".")
+        if (!Regex("(?i)season|^s\\d|[^a-z]s\\d").containsMatchIn(n)) return null
+        if (Regex("(?i)s\\d{1,2}\\s*e\\d").containsMatchIn(n)) return null   // that's an episode file
+        return seasonRe.find(n)?.groupValues?.get(1)?.toIntOrNull()
+    }
+    fun episodeNo(name: String): Int? {
+        val n = name.substringBeforeLast(".")
+        epRe[0].find(n)?.let { return it.groupValues[1].toIntOrNull() }
+        epRe[2].find(n)?.let { return it.groupValues[2].toIntOrNull() }
+        epRe[1].find(n)?.let { return it.groupValues[1].toIntOrNull() }
+        return null
+    }
+}
+
+@Composable
+private fun SeriesPicker(
+    seasons: List<String>,
+    seasonIdx: Int,
+    usesSeasons: Boolean,
+    episodes: List<MediaEntry>,
+    loading: Boolean,
+    playing: Int?,
+    allOpen: Boolean,
+    onSeasonClick: () -> Unit,
+    onAll: () -> Unit,
+    onEpisode: (Int) -> Unit
+) {
+    val context = LocalContext.current
+    val wv = WatchedStore.version
+    val chipsState = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(playing) { playing?.let { if (it in episodes.indices) chipsState.animateScrollToItem(it) } }
+    Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
+        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Episodes", color = TvText, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(8.dp))
+            if (episodes.isNotEmpty()) Text("${episodes.size}", color = TvMuted, fontSize = 13.sp)
+            Spacer(Modifier.weight(1f))
+            if (usesSeasons && seasons.isNotEmpty()) {
+                Row(
+                    Modifier.clip(RoundedCornerShape(8.dp)).background(TvCard)
+                        .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(8.dp))
+                        .clickable { onSeasonClick() }.padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(SeasonUi.seasonNo(seasons[seasonIdx])?.let { "Season %02d".format(it) } ?: seasons[seasonIdx], color = TvText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Icon(Icons.Filled.KeyboardArrowDown, null, tint = TvText, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        if (loading) {
+            Box(Modifier.fillMaxWidth().height(44.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = TvAccent, strokeWidth = 2.dp, modifier = Modifier.size(22.dp)) }
+        } else if (episodes.isEmpty()) {
+            Text("No episodes found in this season", color = TvMuted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp))
+        } else {
+            LazyRow(state = chipsState, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    EpChip("All", selected = allOpen, watched = false) { onAll() }
+                }
+                items(episodes.size) { i ->
+                    val e = episodes[i]
+                    val no = SeasonUi.episodeNo(e.name) ?: (i + 1)
+                    EpChip("%02d".format(no), selected = playing == i, watched = wv >= 0 && WatchedStore.isWatched(context, e.url)) { onEpisode(i) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EpChip(label: String, selected: Boolean, watched: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.size(width = 50.dp, height = 40.dp).clip(RoundedCornerShape(8.dp))
+            .background(if (selected) TvAccent.copy(alpha = 0.22f) else TvCard)
+            .border(1.dp, if (selected) TvAccent else Color.Transparent, RoundedCornerShape(8.dp))
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label, color = if (selected) TvAccent else if (watched) TvMuted else TvText, fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+        if (watched && !selected) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(5.dp).clip(CircleShape).background(TvAccent))
+    }
+}
+
+@Composable
+private fun SeasonSheet(seasons: List<String>, selected: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDismiss() }) {
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).background(TvPanel)
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                .navigationBarsPadding().padding(16.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${seasons.size} seasons", color = TvText, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Icon(Icons.Filled.Close, "Close", tint = TvMuted, modifier = Modifier.size(32.dp).clip(CircleShape).clickable { onDismiss() }.padding(4.dp))
+            }
+            Spacer(Modifier.height(12.dp))
+            Column(Modifier.heightIn(max = 420.dp).verticalScrollSafe(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                seasons.forEachIndexed { i, s ->
+                    val sel = i == selected
+                    Box(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                            .background(if (sel) TvAccent.copy(alpha = 0.22f) else TvCard)
+                            .border(1.dp, if (sel) TvAccent else Color.Transparent, RoundedCornerShape(10.dp))
+                            .clickable { onPick(i) }.padding(vertical = 13.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(SeasonUi.seasonNo(s)?.let { "Season %02d".format(it) } ?: s, color = if (sel) TvAccent else TvText, fontSize = 14.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium)
+                    }
+                }
+            }
+        }
+    }
 }

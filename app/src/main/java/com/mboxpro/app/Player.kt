@@ -144,7 +144,7 @@ private val playerAccent: Color get() = TvAccent
 
 private data class SheetOption(val label: String, val selected: Boolean = false, val action: () -> Unit)
 
-private fun formatTime(ms: Long): String {
+internal fun formatTime(ms: Long): String {
     if (ms <= 0L || ms == C.TIME_UNSET) return "00:00"
     val total = ms / 1000
     val h = total / 3600
@@ -186,7 +186,7 @@ internal object PipBridge {
     var onLeave: (() -> Unit)? = null
 }
 
-private fun buildMediaItem(url: String, subtitles: List<MediaItem.SubtitleConfiguration>): MediaItem {
+internal fun buildMediaItem(url: String, subtitles: List<MediaItem.SubtitleConfiguration>): MediaItem {
     val builder = MediaItem.Builder().setUri(Uri.parse(url))
     val lower = url.substringBefore("?").lowercase()
     when {
@@ -334,7 +334,7 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
             }
             return
         }
-        val start = if (keepPosition) player.currentPosition else ResumeStore.get(context, item.url)
+        val start = if (keepPosition) player.currentPosition else (InlineHandoff.take(item.url) ?: ResumeStore.get(context, item.url))
         player.setMediaItem(buildMediaItem(item.url, autoSubs + extraSubs), start)
         player.prepare()
         player.playWhenReady = true
@@ -934,8 +934,15 @@ fun MxPlayerScreen(items: List<PlayItem>, startIndex: Int = 0, onBack: () -> Uni
                     PlayerIconButton(Icons.Filled.AspectRatio, "Aspect") { cycleAspect() }
                     if (!isTv && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) PlayerIconButton(Icons.Filled.PictureInPictureAlt, "PiP") { enterPip() }
                     if (!isTv) PlayerIconButton(Icons.Filled.ScreenRotation, "Rotate") { portrait = !portrait }
-                    if (!isTv) PlayerIconButton(Icons.Filled.Lock, "Lock") { locked = true; controlsVisible = false; showHint("Screen locked") }
                     PlayerIconButton(Icons.Filled.MoreVert, "More") { moreSheet() }
+                }
+
+                // Lock on the left edge (phone), like MovieBox's "Tap to Lock"
+                if (!isTv) {
+                    Column(Modifier.align(Alignment.CenterStart).padding(start = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        PlayerIconButton(Icons.Filled.Lock, "Lock") { locked = true; controlsVisible = false; showHint("Screen locked") }
+                        Text("Lock", color = Color.White.copy(alpha = 0.8f), fontSize = 10.sp)
+                    }
                 }
 
                 // মাঝের বাটন

@@ -948,16 +948,28 @@ private fun MobileDetailScreen(
     val poster = location.poster ?: entries.firstOrNull { it.isImage }?.url
     val queue = videos.map { PlayItem(it.name, it.url) }
     val isSeries = videos.size > 1 || looksLikeSeries(location.title)
+    // MovieBox style: the video plays right here at the top of the page
+    var inlineIndex by remember(location.url) { mutableStateOf<Int?>(null) }
+    val inlineItem = inlineIndex?.let { queue.getOrNull(it) }
 
     Box(Modifier.fillMaxSize()) {
+      Column(Modifier.fillMaxSize()) {
+        if (inlineItem != null) {
+            InlineVideoPlayer(
+                inlineItem,
+                Modifier.statusBarsPadding(),
+                onFullscreen = { _ -> val i = inlineIndex ?: 0; inlineIndex = null; onPlay(queue, i, poster) },
+                onClose = { inlineIndex = null }
+            )
+        }
         LazyVerticalGrid(
             columns = GridCells.Adaptive(108.dp),
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxWidth().weight(1f),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
             contentPadding = PaddingValues(bottom = 40.dp)
         ) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
+            if (inlineItem == null) item(span = { GridItemSpan(maxLineSpan) }) {
                 Box(Modifier.fillMaxWidth().height(420.dp)) {
                     if (poster != null) NetworkPoster(poster, Modifier.fillMaxSize().blur(18.dp))
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to TvBg.copy(alpha = 0.35f), 0.7f to TvBg.copy(alpha = 0.85f), 1f to TvBg)))
@@ -986,7 +998,7 @@ private fun MobileDetailScreen(
                         Row(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                                 .background(Brush.linearGradient(listOf(TvAccent, TvAccent2)))
-                                .clickable { onPlay(queue, 0, poster) }.padding(vertical = 14.dp),
+                                .clickable { inlineIndex = 0 }.padding(vertical = 14.dp),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -1033,7 +1045,7 @@ private fun MobileDetailScreen(
                                 .padding(horizontal = 16.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(TvCard)
-                                .clickable { onPlay(queue, i, poster) }
+                                .clickable { inlineIndex = i }
                                 .padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -1081,6 +1093,7 @@ private fun MobileDetailScreen(
                 }
             }
         }
+      }
 
         // ভাসমান Back বাটন
         Box(

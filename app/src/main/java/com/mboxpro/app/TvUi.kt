@@ -84,6 +84,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -513,11 +514,12 @@ internal fun TvPosterCard(
                 .background(TvCard),
             contentAlignment = Alignment.Center
         ) {
+            if (!isMore) LanguageBadge(title, url, Modifier.align(Alignment.TopEnd).zIndex(2f))
             if (isMore) {
                 Text("See\nmore  ›", color = TvAccent, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             } else if (img != null) {
                 NetworkPoster(img!!, Modifier.fillMaxSize())
-                QualityBadges(title, Modifier.align(Alignment.TopStart).padding(6.dp))
+                QualityBadges(title, Modifier.align(Alignment.TopStart).padding(6.dp), withLanguage = false)
             } else {
                 Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(if (looksLikeSeries(typeLabel)) Icons.Filled.Tv else Icons.Filled.Movie, null, tint = TvAccent.copy(alpha = 0.6f), modifier = Modifier.size(28.dp))

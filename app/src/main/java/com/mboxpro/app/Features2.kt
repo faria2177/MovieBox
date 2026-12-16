@@ -120,8 +120,8 @@ internal fun qualityBadges(name: String): List<String> {
 }
 
 @Composable
-internal fun QualityBadges(name: String, modifier: Modifier = Modifier) {
-    val badges = remember(name) { qualityBadges(name) }
+internal fun QualityBadges(name: String, modifier: Modifier = Modifier, withLanguage: Boolean = true) {
+    val badges = remember(name, withLanguage) { qualityBadges(name).filter { withLanguage || it !in setOf("Dual", "Hindi", "Bangla") } }
     if (badges.isEmpty()) return
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         badges.forEach { b ->
@@ -136,6 +136,45 @@ internal fun QualityBadges(name: String, modifier: Modifier = Modifier) {
             )
         }
     }
+}
+
+/** Language of a title (from its name, or the folder path it sits in): Dual / Bangla / Hindi / Tamil … */
+internal fun languageOf(title: String, url: String): String? {
+    val path = try { java.net.URLDecoder.decode(java.net.URL(url).path, "UTF-8") } catch (_: Exception) { "" }
+    val t = title.lowercase()
+    val p = path.lowercase()
+    fun has(w: String) = Regex("(^|[^a-z])$w([^a-z]|$)").containsMatchIn(t)
+    fun hasP(w: String) = Regex("(^|[^a-z])$w([^a-z]|$)").containsMatchIn(p)
+    return when {
+        t.contains("dual audio") || t.contains("dual-audio") || t.contains("dual.audio") || has("dual") -> "Dual"
+        has("bangla") || has("bengali") -> "Bengali"
+        has("hindi") -> "Hindi"
+        has("tamil") -> "Tamil"
+        has("telugu") -> "Telugu"
+        has("korean") -> "Korean"
+        hasP("bangla") || hasP("bengali") -> "Bengali"
+        hasP("hindi") -> "Hindi"
+        hasP("tamil") -> "Tamil"
+        hasP("telugu") -> "Telugu"
+        hasP("korean") -> "Korean"
+        else -> null
+    }
+}
+
+/** MovieBox-style language tag in the poster's top-right corner. */
+@Composable
+internal fun LanguageBadge(title: String, url: String, modifier: Modifier = Modifier) {
+    val lang = remember(title, url) { languageOf(title, url) } ?: return
+    Text(
+        lang,
+        color = Color.White,
+        fontSize = 9.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = modifier
+            .clip(RoundedCornerShape(topEnd = 12.dp, bottomStart = 8.dp))
+            .background(TvAccent.copy(alpha = 0.92f))
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+    )
 }
 
 /** ফাইলের সাইজ (HEAD request) */

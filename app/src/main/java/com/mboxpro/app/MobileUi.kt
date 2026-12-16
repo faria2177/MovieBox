@@ -7,6 +7,9 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -98,10 +101,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 private enum class MTab(val label: String, val icon: ImageVector) {
     HOME("Home", Icons.Filled.Home),
-    SEARCH("Search", Icons.Filled.Search),
     EXPLORE("Explore", Icons.Filled.Explore),
+    SEARCH("Search", Icons.Filled.Search),
     WATCHLIST("My List", Icons.Filled.Bookmark),
-    MORE("More", Icons.Filled.Menu)
+    MORE("Me", Icons.Filled.Person)
 }
 
 /** পোস্টার URL খোঁজা: দেওয়া থাকলে সেটা, নইলে API hint / ক্যাশ / ফোল্ডার থেকে */
@@ -301,6 +304,7 @@ fun MobileProApp() {
         if (queue.isEmpty()) return
         val item = queue[index.coerceIn(0, queue.lastIndex)]
         recent = (listOf(Recommendation(item.title, item.url, poster, "Continue Watching")) + recent).distinctBy { it.url }.take(20)
+        MiniPlayer.close()
         playQueue = queue
         playIndex = index
     }
@@ -425,6 +429,10 @@ fun MobileProApp() {
             }
         }
 
+        if (playQueue.isEmpty() && webPageUrl == null) {
+            FloatingMiniPlayer(bottomInset = if (folderStack.isEmpty() && overlay == null) 96.dp else 24.dp) { st -> play(st.queue, st.index, st.poster) }
+        }
+
         if (serverPicker) {
             ServerPickerSheet(onPick = { switchServer(it) }, onDismiss = { serverPicker = false })
         }
@@ -433,44 +441,38 @@ fun MobileProApp() {
     }
 }
 
-/* ---------------- নিচের নেভিগেশন বার ---------------- */
+/* ---------------- নিচের নেভিগেশন বার (MovieBox style: flat bar, raised centre button) ---------------- */
 @Composable
 private fun MobileBottomBar(current: MTab, modifier: Modifier, onSelect: (MTab) -> Unit) {
-    Box(
-        modifier
-            .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Transparent, TvBg.copy(alpha = 0.95f), TvBg)))
-            .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 10.dp)
-    ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .background(TvPanel.copy(alpha = 0.96f))
-                .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(24.dp))
-                .padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly
-        ) {
-            MTab.values().forEach { t ->
-                val sel = t == current
-                Column(
-                    Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable { onSelect(t) }
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (sel) TvAccent.copy(alpha = 0.18f) else Color.Transparent)
-                            .padding(horizontal = 14.dp, vertical = 4.dp)
+    Box(modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().align(Alignment.BottomCenter).background(TvPanel)) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.06f)))
+            Row(
+                Modifier.fillMaxWidth().navigationBarsPadding().padding(top = 6.dp, bottom = 4.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.Bottom
+            ) {
+                MTab.values().forEach { t ->
+                    val sel = t == current
+                    val centre = t == MTab.SEARCH
+                    Column(
+                        Modifier.weight(1f).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onSelect(t) },
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Icon(t.icon, t.label, tint = if (sel) TvAccent else TvMuted, modifier = Modifier.size(22.dp))
+                        if (centre) {
+                            Box(
+                                Modifier.offset(y = (-14).dp).size(52.dp).clip(CircleShape)
+                                    .background(Brush.linearGradient(listOf(TvAccent, TvAccent2)))
+                                    .border(3.dp, TvPanel, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) { Icon(t.icon, t.label, tint = Color.White, modifier = Modifier.size(26.dp)) }
+                            Text(t.label, color = if (sel) TvAccent else TvMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.offset(y = (-10).dp))
+                        } else {
+                            Icon(t.icon, t.label, tint = if (sel) TvAccent else TvMuted, modifier = Modifier.size(24.dp))
+                            Spacer(Modifier.height(2.dp))
+                            Text(t.label, color = if (sel) TvAccent else TvMuted, fontSize = 10.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium)
+                        }
                     }
-                    Spacer(Modifier.height(2.dp))
-                    Text(t.label, color = if (sel) Color.White else TvMuted, fontSize = 11.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium)
                 }
             }
         }
@@ -951,6 +953,9 @@ private fun MobileDetailScreen(
     // MovieBox style: the video plays right here at the top of the page
     var inlineIndex by remember(location.url) { mutableStateOf<Int?>(null) }
     val inlineItem = inlineIndex?.let { queue.getOrNull(it) }
+    DisposableEffect(location.url) {
+        onDispose { inlineIndex?.let { i -> if (i in queue.indices) MiniPlayer.show(queue, i, poster) } }
+    }
 
     Box(Modifier.fillMaxSize()) {
       Column(Modifier.fillMaxSize()) {
@@ -998,7 +1003,7 @@ private fun MobileDetailScreen(
                         Row(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                                 .background(Brush.linearGradient(listOf(TvAccent, TvAccent2)))
-                                .clickable { inlineIndex = 0 }.padding(vertical = 14.dp),
+                                .clickable { MiniPlayer.close(); inlineIndex = 0 }.padding(vertical = 14.dp),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -1045,7 +1050,7 @@ private fun MobileDetailScreen(
                                 .padding(horizontal = 16.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(TvCard)
-                                .clickable { inlineIndex = i }
+                                .clickable { MiniPlayer.close(); inlineIndex = i }
                                 .padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {

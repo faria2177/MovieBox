@@ -2588,6 +2588,7 @@ class MainActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val prefs = getSharedPreferences("mboxpro_settings", MODE_PRIVATE)
         appDarkMode = prefs.getBoolean("dark_theme", true)
+        proThemeId = prefs.getString("pro_theme", "moviebox") ?: "moviebox"
         selectedPaletteId = prefs.getString("bg_palette", "moviebox") ?: "moviebox"
         downloadsEnabled = prefs.getBoolean("downloads_enabled", true)
         downloadOnlyMp4Mkv = prefs.getBoolean("download_only_mp4_mkv", false)
@@ -4745,7 +4746,7 @@ internal fun SiteWebScreen(url: String, onPlayMedia: ((String, String?) -> Unit)
                     .statusBarsPadding()
                     .padding(top = 12.dp)
                     .clip(RoundedCornerShape(24.dp))
-                    .background(Color(0xFFFF2E93))
+                    .background(TvAccent)
                     .clickable {
                         val media = detectedMedia ?: return@clickable
                         webView?.evaluateJavascript("document.querySelectorAll('video').forEach(function(v){v.pause()})", null)

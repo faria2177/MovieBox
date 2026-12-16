@@ -94,14 +94,33 @@ import org.json.JSONObject
    ANDROID TV / বড় স্ক্রিন UI — বাম পাশে সাইডবার, পোস্টার গ্রিড, ডি-প্যাড ফোকাস
    ============================================================================ */
 
-internal val TvBg = Color(0xFF0D0A12)
-internal val TvBg2 = Color(0xFF1A0F1C)
-internal val TvPanel = Color(0xFF15111C)
-internal val TvCard = Color(0xFF1E1826)
-internal val TvAccent = Color(0xFFFF2E93)
-internal val TvAccent2 = Color(0xFFB026FF)
-internal val TvText = Color(0xFFF4F1F8)
-internal val TvMuted = Color(0xFF9C94AA)
+/** App colour themes (phone + TV). Chosen in Settings → Theme. */
+internal data class ProTheme(
+    val id: String, val label: String,
+    val bg: Color, val bg2: Color, val panel: Color, val card: Color,
+    val accent: Color, val accent2: Color, val text: Color, val muted: Color
+)
+
+internal val proThemes = listOf(
+    ProTheme("moviebox", "MovieBox (Green)",
+        bg = Color(0xFF0E1013), bg2 = Color(0xFF12161B), panel = Color(0xFF13171D), card = Color(0xFF171B22),
+        accent = Color(0xFF08C962), accent2 = Color(0xFF07A850), text = Color(0xFFF4F7F5), muted = Color(0xFF92969E)),
+    ProTheme("pink", "MBox Pro (Pink)",
+        bg = Color(0xFF0D0A12), bg2 = Color(0xFF1A0F1C), panel = Color(0xFF15111C), card = Color(0xFF1E1826),
+        accent = Color(0xFFFF2E93), accent2 = Color(0xFFB026FF), text = Color(0xFFF4F1F8), muted = Color(0xFF9C94AA))
+)
+
+internal var proThemeId by mutableStateOf("moviebox")
+private val pt: ProTheme get() = proThemes.firstOrNull { it.id == proThemeId } ?: proThemes.first()
+
+internal val TvBg: Color get() = pt.bg
+internal val TvBg2: Color get() = pt.bg2
+internal val TvPanel: Color get() = pt.panel
+internal val TvCard: Color get() = pt.card
+internal val TvAccent: Color get() = pt.accent
+internal val TvAccent2: Color get() = pt.accent2
+internal val TvText: Color get() = pt.text
+internal val TvMuted: Color get() = pt.muted
 
 private enum class TvSection(val label: String, val icon: ImageVector) {
     HOME("Home", Icons.Filled.Home),

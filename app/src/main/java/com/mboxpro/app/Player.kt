@@ -140,7 +140,7 @@ data class PlayItem(val title: String, val url: String, val referer: String? = n
 internal const val PLAYER_UA =
     "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
-private val playerAccent = Color(0xFFFF2E93)
+private val playerAccent: Color get() = TvAccent
 
 private data class SheetOption(val label: String, val selected: Boolean = false, val action: () -> Unit)
 

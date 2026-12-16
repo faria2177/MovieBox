@@ -1149,6 +1149,18 @@ internal fun ProSettingsScreen(onBack: () -> Unit, onOpenDownloads: () -> Unit, 
             }
         }
 
+        item { SettingHeader("Theme") }
+        item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(proThemes) { t ->
+                    TvChip(t.label, selected = t.id == proThemeId) {
+                        proThemeId = t.id
+                        prefs.edit().putString("pro_theme", t.id).apply()
+                    }
+                }
+            }
+        }
+
         item { SettingHeader("Server") }
         item {
             SettingButton(

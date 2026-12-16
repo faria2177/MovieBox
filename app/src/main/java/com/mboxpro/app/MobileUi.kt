@@ -10,6 +10,16 @@ import androidx.compose.foundation.clickable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -422,7 +432,9 @@ fun MobileProApp() {
                         onDownloads = { overlay = "DOWNLOADS" },
                         onServers = { serverPicker = true },
                         recentCount = recent.size,
-                        onClearRecent = { recent = emptyList() }
+                        onClearRecent = { recent = emptyList() },
+                        listCount = favorites.size,
+                        onMyList = { tab = MTab.WATCHLIST }
                     )
                 }
                 MobileBottomBar(tab, Modifier.align(Alignment.BottomCenter)) { tab = it; folderStack = emptyList() }
@@ -857,58 +869,232 @@ private fun MobileGrid(title: String, items: List<Recommendation>, empty: String
 
 /* ---------------- MORE ---------------- */
 @Composable
-private fun MobileMore(onDownloaded: () -> Unit, onSettings: () -> Unit, onDownloads: () -> Unit, onServers: () -> Unit, recentCount: Int, onClearRecent: () -> Unit) {
+private fun MobileMore(onDownloaded: () -> Unit, onSettings: () -> Unit, onDownloads: () -> Unit, onServers: () -> Unit, recentCount: Int, onClearRecent: () -> Unit, listCount: Int = 0, onMyList: () -> Unit = {}) {
     val context = LocalContext.current
-    Column(Modifier.fillMaxSize().statusBarsPadding().padding(16.dp).verticalScrollSafe()) {
-        Text("More", color = TvText, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
-        Spacer(Modifier.height(12.dp))
-        Text("Who's watching?", color = TvMuted, fontSize = 13.sp)
-        Spacer(Modifier.height(8.dp))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(ProfileStore.profiles.toList()) { p ->
-                TvChip((if (p.kids) "🧒 " else "👤 ") + p.name + if (p.pin.isNotBlank()) " 🔒" else "", selected = p.name == currentProfile) { ProfileStore.requestSelect(context, p.name) }
-            }
-        }
-        Spacer(Modifier.height(16.dp))
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                .background(Brush.linearGradient(listOf(TvAccent, TvAccent2))).padding(18.dp),
-            verticalAlignment = Alignment.CenterVertically
+    val scope = rememberCoroutineScope()
+    val prefs = remember { appPrefs(context) }
+    var confirmClear by remember { mutableStateOf(false) }
+    var checking by remember { mutableStateOf(false) }
+    val me = ProfileStore.profiles.firstOrNull { it.name == currentProfile }
+
+    Column(Modifier.fillMaxSize().verticalScrollSafe()) {
+        // ── Profile header ──
+        Box(
+            Modifier.fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(TvAccent.copy(alpha = 0.28f), TvBg)))
+                .statusBarsPadding()
+                .padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 8.dp)
         ) {
-            ServerLogo(currentServer, 46.dp)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Current server", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
-                Text(currentServer.name, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(64.dp).clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(TvAccent, TvAccent2)))
+                            .border(2.dp, Color.White.copy(alpha = 0.25f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(if (me?.kids == true) "🧒" else currentProfile.take(1).uppercase(), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black)
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(currentProfile, color = TvText, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            listOfNotNull(if (me?.kids == true) "Kids profile" else "Standard profile", if (me?.pin?.isNotBlank() == true) "PIN locked" else null).joinToString(" · "),
+                            color = TvMuted, fontSize = 12.sp
+                        )
+                    }
+                    Icon(Icons.Filled.Settings, "Settings", tint = TvText, modifier = Modifier.size(40.dp).clip(CircleShape).background(TvCard).clickable { onSettings() }.padding(9.dp))
+                }
+                if (ProfileStore.profiles.size > 1) {
+                    Spacer(Modifier.height(12.dp))
+                    Text("SWITCH PROFILE", color = TvMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Spacer(Modifier.height(6.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(ProfileStore.profiles.toList()) { p ->
+                            val sel = p.name == currentProfile
+                            Row(
+                                Modifier.clip(RoundedCornerShape(20.dp))
+                                    .background(if (sel) TvAccent else TvCard)
+                                    .clickable { ProfileStore.requestSelect(context, p.name) }
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(if (p.kids) "🧒" else p.name.take(1).uppercase(), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.width(6.dp))
+                                Text(p.name + if (p.pin.isNotBlank()) " 🔒" else "", color = Color.White, fontSize = 12.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium)
+                            }
+                        }
+                    }
+                }
             }
-            Text("Change", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.2f)).clickable { onServers() }.padding(horizontal = 14.dp, vertical = 8.dp))
         }
-        Spacer(Modifier.height(18.dp))
-        MoreRow(Icons.Filled.Download, "Downloads", "Download queue & progress", onDownloads)
-        MoreRow(Icons.Filled.PlayArrow, "Downloaded videos", "Watch offline", onDownloaded)
-        MoreRow(Icons.Filled.Settings, "Settings", "Downloads & other settings", onSettings)
-        MoreRow(Icons.Filled.Close, "Clear Continue Watching", "$recentCount items", onClearRecent)
-        MoreRow(Icons.Filled.Info, "MBox Pro", "Version ${BuildConfigInfo.versionName}") {}
+
+        Column(Modifier.padding(horizontal = 16.dp)) {
+            // ── Stats ──
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                MeStat("$recentCount", "Watching", Modifier.weight(1f))
+                MeStat("$listCount", "My List", Modifier.weight(1f), onMyList)
+                MeStat("${servers.size}", "Servers", Modifier.weight(1f), onServers)
+            }
+
+            // ── Quick actions ──
+            Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                MeTile(Icons.Filled.Download, "Downloads", Modifier.weight(1f), onDownloads)
+                MeTile(Icons.Filled.VideoLibrary, "Offline", Modifier.weight(1f), onDownloaded)
+                MeTile(Icons.Filled.Bookmark, "My List", Modifier.weight(1f), onMyList)
+            }
+
+            // ── Server ──
+            MeSection("Streaming")
+            MeGroup {
+                MeItem(Icons.Filled.Dns, "Server", currentServer.name, trailing = { ServerLogo(currentServer, 26.dp) }, onClick = onServers)
+            }
+
+            // ── Appearance ──
+            MeSection("Appearance")
+            MeGroup {
+                Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        MeIcon(Icons.Filled.Palette)
+                        Spacer(Modifier.width(12.dp))
+                        Text("Theme", color = TvText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        proThemes.forEach { t ->
+                            val sel = t.id == proThemeId
+                            Row(
+                                Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(t.card)
+                                    .border(2.dp, if (sel) t.accent else Color.Transparent, RoundedCornerShape(12.dp))
+                                    .clickable { proThemeId = t.id; prefs.edit().putString("pro_theme", t.id).apply() }
+                                    .padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(Modifier.size(18.dp).clip(CircleShape).background(Brush.linearGradient(listOf(t.accent, t.accent2))))
+                                Spacer(Modifier.width(8.dp))
+                                Text(t.label.substringBefore(" ("), color = t.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ── Library ──
+            MeSection("Library")
+            MeGroup {
+                MeItem(Icons.Filled.Download, "Download queue", "Progress, pause & resume", onClick = onDownloads)
+                MeDivider()
+                MeItem(Icons.Filled.VideoLibrary, "Downloaded videos", "Watch without internet", onClick = onDownloaded)
+                MeDivider()
+                MeItem(Icons.Filled.History, "Clear Continue Watching", if (recentCount == 0) "Nothing to clear" else "$recentCount items", danger = recentCount > 0) { if (recentCount > 0) confirmClear = true }
+            }
+
+            // ── App ──
+            MeSection("App")
+            MeGroup {
+                MeItem(Icons.Filled.Tune, "Settings", "Profiles, subtitles, downloads, backup", onClick = onSettings)
+                MeDivider()
+                MeItem(
+                    Icons.Filled.SystemUpdate, "Check for updates",
+                    if (checking) "Checking…" else Updater.available?.let { "New version available" } ?: "Version ${BuildConfigInfo.versionName}"
+                ) {
+                    if (checking) return@MeItem
+                    checking = true
+                    scope.launch {
+                        val found = try { Updater.check(context, manual = true) } catch (_: Exception) { null }
+                        checking = false
+                        if (found == null) Toast.makeText(context, "You're on the latest version", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+
+            Text(
+                "MBox Pro ${BuildConfigInfo.versionName}",
+                color = TvMuted.copy(alpha = 0.7f), fontSize = 11.sp,
+                modifier = Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 110.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+        }
+    }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            containerColor = TvPanel,
+            title = { Text("Clear Continue Watching?", color = TvText) },
+            text = { Text("$recentCount items will be removed from the list. Saved positions in videos are kept.", color = TvMuted) },
+            confirmButton = { TextButton(onClick = { confirmClear = false; onClearRecent() }) { Text("Clear", color = TvAccent, fontWeight = FontWeight.Bold) } },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel", color = TvMuted) } }
+        )
     }
 }
 
 @Composable
-private fun MoreRow(icon: ImageVector, title: String, sub: String, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(RoundedCornerShape(14.dp)).background(TvCard).clickable { onClick() }.padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically
+private fun MeStat(value: String, label: String, modifier: Modifier, onClick: (() -> Unit)? = null) {
+    Column(
+        modifier.clip(RoundedCornerShape(14.dp)).background(TvCard)
+            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
+            .padding(vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(TvAccent.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = TvAccent, modifier = Modifier.size(20.dp))
-        }
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, color = TvText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            Text(sub, color = TvMuted, fontSize = 12.sp)
-        }
-        Icon(Icons.Filled.ChevronRight, null, tint = TvMuted)
+        Text(value, color = TvText, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+        Text(label, color = TvMuted, fontSize = 11.sp)
     }
 }
+
+@Composable
+private fun MeTile(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier.clip(RoundedCornerShape(14.dp)).background(TvAccent.copy(alpha = 0.12f))
+            .border(1.dp, TvAccent.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
+            .clickable { onClick() }.padding(vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(icon, null, tint = TvAccent, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.height(6.dp))
+        Text(label, color = TvText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun MeSection(title: String) {
+    Text(title.uppercase(), color = TvMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+        modifier = Modifier.padding(start = 4.dp, top = 22.dp, bottom = 8.dp))
+}
+
+@Composable
+private fun MeGroup(content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(TvCard).border(1.dp, Color.White.copy(alpha = 0.05f), RoundedCornerShape(16.dp))) { content() }
+}
+
+@Composable
+private fun MeDivider() = Box(Modifier.fillMaxWidth().padding(start = 64.dp).height(1.dp).background(Color.White.copy(alpha = 0.06f)))
+
+@Composable
+private fun MeIcon(icon: ImageVector, danger: Boolean = false) {
+    val c = if (danger) Color(0xFFFF6B6B) else TvAccent
+    Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(c.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
+        Icon(icon, null, tint = c, modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun MeItem(icon: ImageVector, title: String, sub: String, danger: Boolean = false, trailing: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        MeIcon(icon, danger)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = if (danger) Color(0xFFFF8A8A) else TvText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(sub, color = TvMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        trailing?.invoke()
+        Spacer(Modifier.width(6.dp))
+        Icon(Icons.Filled.ChevronRight, null, tint = TvMuted.copy(alpha = 0.7f))
+    }
+}
+
+@Composable
+private fun MoreRow(icon: ImageVector, title: String, sub: String, onClick: () -> Unit) = MeGroup { MeItem(icon, title, sub, onClick = onClick) }
 
 internal object BuildConfigInfo {
     var versionName: String = ""

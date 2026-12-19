@@ -632,7 +632,7 @@ private fun TvHomeScreen(
                 Box(Modifier.padding(top = 6.dp).clip(RoundedCornerShape(20.dp))) {
                     ProHero(
                         items = recommendations.take(6),
-                        height = 380.dp,
+                        height = 460.dp,
                         isFavorite = isFavorite,
                         onPlay = onOpen,
                         onToggleList = onToggleList,
@@ -648,9 +648,9 @@ private fun TvHomeScreen(
             }
         }
         if (recent.isNotEmpty()) {
-            item { TvSectionTitle("Continue Watching") }
+            item { NetflixRowTitle("Continue Watching") }
             item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
                     items(recent.take(15)) { r ->
                         Column(Modifier.width(240.dp)) {
                             Box(
@@ -672,16 +672,16 @@ private fun TvHomeScreen(
             }
         }
         if (NewEpisodes.items.isNotEmpty()) {
-            item { TvSectionTitle("🆕 New episodes") }
+            item { NetflixRowTitle("🆕 New episodes") }
             item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
                     items(NewEpisodes.items.toList()) { r ->
-                        TvPosterCard(r.title, r.url, r.poster, r.subtitle, Modifier.width(150.dp)) { NewEpisodes.dismiss(r.url); onOpen(r) }
+                        NetflixPosterCard(r.title, r.url, r.poster, r.subtitle, 170.dp) { NewEpisodes.dismiss(r.url); onOpen(r) }
                     }
                 }
             }
         }
-        item { TvSectionTitle("Latest Updates") }
+        item { NetflixRowTitle("Latest Updates") }
         item {
             if (loading && recommendations.isEmpty()) {
                 Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -692,14 +692,14 @@ private fun TvHomeScreen(
             } else if (recommendations.isEmpty()) {
                 Text("Nothing found. Try another server.", color = TvMuted, modifier = Modifier.padding(16.dp))
             } else {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
                     items(recommendations.take(40)) { r ->
-                        TvPosterCard(
+                        NetflixPosterCard(
                             title = r.title,
                             url = r.url,
                             poster = r.poster,
                             typeLabel = if (looksLikeSeries(r.subtitle, r.url)) "SERIES" else "MOVIE",
-                            modifier = Modifier.width(150.dp)
+                            width = 170.dp
                         ) { onOpen(r) }
                     }
                 }
@@ -759,29 +759,20 @@ private fun TvCategoryRow(cat: Category, onCategory: (Category) -> Unit, onOpen:
     val cached = rowCache[cat.url]
     LaunchedEffect(cat.url) { RowRefresh.keepFresh(cat.url) }
     Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { TvSectionTitle(cat.name) }
-            Text(
-                "View All ›",
-                color = TvAccent,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(end = 8.dp, top = 8.dp).tvClickable(RoundedCornerShape(8.dp)) { onCategory(cat) }.padding(horizontal = 10.dp, vertical = 6.dp)
-            )
-        }
+        NetflixRowTitle(cat.name, onAll = { onCategory(cat) })
         when {
             cached == null -> Box(Modifier.height(80.dp).padding(start = 16.dp), contentAlignment = Alignment.CenterStart) {
                 CircularProgressIndicator(color = TvAccent, modifier = Modifier.size(24.dp))
             }
             cached.isEmpty() -> Text("Nothing found", color = TvMuted, modifier = Modifier.padding(start = 16.dp, bottom = 8.dp))
-            else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) {
+            else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
                 items(cached) { e ->
-                    TvPosterCard(
+                    NetflixPosterCard(
                         title = e.name,
                         url = e.url,
                         poster = null,
                         typeLabel = if (looksLikeSeries(cat.name)) "SERIES" else "MOVIE",
-                        modifier = Modifier.width(150.dp)
+                        width = 170.dp
                     ) { onOpen(Recommendation(e.name, e.url, apiPosterHint(e.url), cat.name)) }
                 }
             }

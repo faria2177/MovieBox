@@ -1071,13 +1071,6 @@ internal val builtInServers = listOf(
         categories = MediaServerSite.categories
     ),
     MediaServer(
-        id = "cinefreak",
-        name = "CINEFREAK",
-        shortLogo = "CF",
-        logoColor = Color(0xFFFF7A1A),
-        categories = CineFreakSite.categories
-    ),
-    MediaServer(
         id = "cineplex",
         name = "CinePlex BD",
         shortLogo = "CP",
@@ -2200,7 +2193,6 @@ internal suspend fun scanFolder(url: String, timeoutMs: Int = 14000): Result<Lis
     if (IhubSite.handles(url)) return withContext(Dispatchers.IO) { IhubSite.scan(url, timeoutMs) }
     if (FmFtp.handles(url)) return withContext(Dispatchers.IO) { FmFtp.scan(url, timeoutMs) }
     if (CineplexSite.handles(url)) return withContext(Dispatchers.IO) { CineplexSite.scan(url, timeoutMs) }
-    if (CineFreakSite.handles(url)) return withContext(Dispatchers.IO) { CineFreakSite.scan(url, timeoutMs) }
     if (MediaServerSite.handles(url)) return withContext(Dispatchers.IO) { MediaServerSite.scan(url, timeoutMs) }
     if (!url.contains(MULTI_URL_SEPARATOR)) return scanSingleFolder(url, timeoutMs)
     // একাধিক লিংক: সবগুলো একসাথে (parallel) লোড করে merge; একই নামের আইটেম একবারই আসবে
@@ -2301,7 +2293,7 @@ internal fun isWebOnlySite(url: String): Boolean = try {
 }
 
 internal fun isApiCategory(url: String): Boolean =
-    CircleNewApi.handles(url) || KhulnaplexSite.handles(url) || NaturalBdApi.handles(url) || CtgHallApi.handles(url) || GenericHtmlSite.handles(url) || RenderedSite.handles(url) || IptvIdn.handles(url) || IhubSite.handles(url) || FmFtp.handles(url) || CineplexSite.handles(url) || CineFreakSite.handles(url) || MediaServerSite.handles(url)
+    CircleNewApi.handles(url) || KhulnaplexSite.handles(url) || NaturalBdApi.handles(url) || CtgHallApi.handles(url) || GenericHtmlSite.handles(url) || RenderedSite.handles(url) || IptvIdn.handles(url) || IhubSite.handles(url) || FmFtp.handles(url) || CineplexSite.handles(url) || MediaServerSite.handles(url)
 
 internal fun apiPosterHint(url: String): String? = apiPosterHintRaw(url)?.also { PosterFallback.register(it, url) }
 
@@ -2317,7 +2309,7 @@ internal object PosterFallback {
 }
 
 internal fun apiPosterHintRaw(url: String): String? =
-    NaturalBdApi.posterHint(url) ?: KhulnaplexSite.posterHint(url) ?: CircleNewApi.posterHint(url) ?: CtgHallApi.posterHint(url) ?: GenericHtmlSite.posterHint(url) ?: RenderedSite.posterHint(url) ?: IptvIdn.posterHint(url) ?: IhubSite.posterHint(url) ?: FmFtp.posterHint(url) ?: CineplexSite.posterHint(url) ?: CineFreakSite.posterHint(url) ?: MediaServerSite.posterHint(url)
+    NaturalBdApi.posterHint(url) ?: KhulnaplexSite.posterHint(url) ?: CircleNewApi.posterHint(url) ?: CtgHallApi.posterHint(url) ?: GenericHtmlSite.posterHint(url) ?: RenderedSite.posterHint(url) ?: IptvIdn.posterHint(url) ?: IhubSite.posterHint(url) ?: FmFtp.posterHint(url) ?: CineplexSite.posterHint(url) ?: MediaServerSite.posterHint(url)
 
 internal suspend fun scanCategoryRecommendations(category: Category): List<Recommendation> = withContext(Dispatchers.IO) {
     if (isWebOnlySite(category.url)) return@withContext emptyList()

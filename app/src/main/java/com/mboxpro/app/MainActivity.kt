@@ -70,6 +70,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -2620,10 +2621,12 @@ class MainActivity : ComponentActivity() {
                 // Android TV বা ট্যাবলেটে সাইডবার UI, ফোনে আগের UI।
                 // একবারই ঠিক হয় — স্ক্রিন ঘোরালে (প্লেয়ার landscape করলে) আর বদলায় না।
                 val tvUi = remember { isTvDevice(ctx) || config.smallestScreenWidthDp >= 720 }
+                var splashDone by rememberSaveable { mutableStateOf(false) }
                 Box(Modifier.fillMaxSize()) {
                     if (tvUi) TvMBoxApp() else MobileProApp()
                     AppStartupPrompts()
                     PinPromptHost()
+                    if (!splashDone) BrandSplash(tv = tvUi) { splashDone = true }
                 }
             }
         }

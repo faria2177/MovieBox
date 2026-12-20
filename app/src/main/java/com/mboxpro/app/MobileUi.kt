@@ -668,6 +668,8 @@ private fun MobileSearch(onOpen: (SearchHit) -> Unit, onPlay: (SearchHit) -> Uni
     var filter by remember { mutableStateOf("All") }
     var allServers by remember { mutableStateOf(false) }
     val voice = rememberVoiceSearch { said -> query = said; submitted = said }
+    val searchCtx = androidx.compose.ui.platform.LocalContext.current
+    var history by remember { mutableStateOf(SearchHistory.get(searchCtx)) }
 
     LaunchedEffect(query) {
         if (query.trim().length >= 2) {
@@ -680,6 +682,7 @@ private fun MobileSearch(onOpen: (SearchHit) -> Unit, onPlay: (SearchHit) -> Uni
             loading = true
             results = try { searchAllCategories(submitted, searchScope(allServers)) } catch (_: Exception) { emptyList() }
             loading = false
+            if (results.isNotEmpty()) { SearchHistory.add(searchCtx, submitted); history = SearchHistory.get(searchCtx) }
         }
     }
     val shown = results.filter {
@@ -734,6 +737,15 @@ private fun MobileSearch(onOpen: (SearchHit) -> Unit, onPlay: (SearchHit) -> Uni
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item { TvChip(if (allServers) "🌐 All servers" else "📍 This server", selected = allServers) { allServers = !allServers } }
                     items(listOf("All", "Movies", "Series")) { f -> TvChip(f, selected = filter == f) { filter = f } }
+                }
+                if (query.isEmpty() && history.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    Text("Recent searches", color = TvMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(6.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(history) { h -> TvChip(h, selected = false) { query = h; submitted = h } }
+                        item { TvChip("Clear", selected = false) { SearchHistory.clear(searchCtx); history = emptyList() } }
+                    }
                 }
                 Spacer(Modifier.height(6.dp))
                 if (loading) {

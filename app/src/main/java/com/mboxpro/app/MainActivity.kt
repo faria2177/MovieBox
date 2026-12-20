@@ -2626,6 +2626,8 @@ class MainActivity : ComponentActivity() {
                     if (tvUi) TvMBoxApp() else MobileProApp()
                     AppStartupPrompts()
                     PinPromptHost()
+                    WhatsNewHost()
+                    AppLockHost()
                     if (!splashDone) BrandSplash(tv = tvUi) { splashDone = true }
                 }
             }

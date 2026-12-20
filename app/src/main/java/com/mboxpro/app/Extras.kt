@@ -1292,6 +1292,14 @@ internal fun ProSettingsScreen(onBack: () -> Unit, onOpenDownloads: () -> Unit, 
                 }
             }
         }
+        item { SettingHeader("Security") }
+        item {
+            var lockOn by remember { mutableStateOf(AppLock.enabled(context)) }
+            SettingSwitch("App lock", if (AppLock.deviceSecure(context)) "Ask for phone PIN / pattern / fingerprint when reopening" else "Set a screen lock on your phone first", lockOn) {
+                if (!it || AppLock.deviceSecure(context)) { lockOn = it; AppLock.set(context, it) }
+                else Toast.makeText(context, "Set a screen lock in phone Settings first", Toast.LENGTH_SHORT).show()
+            }
+        }
         item { SettingSwitch("Black box behind subtitles", "Easier to read", subBg) { subBg = it; prefs.edit().putBoolean("sub_bg", it).apply() } }
 
         item { SettingHeader("Downloads") }

@@ -116,6 +116,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.runtime.mutableStateMapOf
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -872,13 +873,38 @@ private fun MobileCategoryGrid(
     var items by remember { mutableStateOf(emptyList<MediaEntry>()) }
     var loading by remember { mutableStateOf(false) }
     var year by remember { mutableStateOf("All") }
+    var genre by remember { mutableStateOf("All") }
     var showFilter by remember { mutableStateOf(false) }
+    val tmdbInfo = remember { mutableStateMapOf<String, TmdbInfo?>() }
+    val ctx = LocalContext.current
     val years = remember(items) { items.map { yearOf(it.name) }.filter { it.isNotEmpty() }.distinct().sortedDescending() }
-    val shownItems = remember(items, year) { if (year == "All") items else items.filter { yearOf(it.name) == year } }
+    val genres = tmdbInfo.values.filterNotNull().flatMap { it.genres }.distinct().sorted()
+    val shownItems = items.filter {
+        (year == "All" || yearOf(it.name) == year) &&
+            (genre == "All" || tmdbInfo[it.url]?.genres?.contains(genre) == true)
+    }
+
+    // TMDB: প্রতিটি আইটেমের পোস্টার/জনরা — একসাথে সর্বোচ্চ ৪টি অনুরোধ
+    LaunchedEffect(items) {
+        if (Tmdb.key(ctx).isBlank() || items.isEmpty()) return@LaunchedEffect
+        val gate = kotlinx.coroutines.sync.Semaphore(4)
+        items.filter { !tmdbInfo.containsKey(it.url) }.forEach { e ->
+            launch {
+                gate.acquire()
+                try {
+                    val r = Tmdb.lookup(ctx, e.name, seriesOnly)
+                    tmdbInfo[e.url] = r
+                } finally {
+                    gate.release()
+                }
+            }
+        }
+    }
 
     LaunchedEffect(selected) {
         val cat = selected ?: return@LaunchedEffect
         year = "All"
+        genre = "All"
         loading = true
         items = withContext(Dispatchers.IO) {
             cat.urls.firstOrNull()?.let { scanFolder(it).getOrNull() }.orEmpty()
@@ -927,7 +953,7 @@ private fun MobileCategoryGrid(
         }
         items(shownItems, key = { it.url }) { e ->
             TvPosterCard(
-                e.name, e.url, null,
+                e.name, e.url, tmdbInfo[e.url]?.poster,
                 if (e.isVideo) "VIDEO" else if (seriesOnly) "SERIES" else "MOVIE"
             ) { if (e.isVideo) onPlay(e) else onOpen(e) }
         }
@@ -936,7 +962,8 @@ private fun MobileCategoryGrid(
     if (showFilter) FilterSheet(
         cats = cats, selected = selected, onPickCat = { selected = it },
         years = years, year = year, onPickYear = { year = it },
-        onReset = { year = "All" },
+        genres = genres, genre = genre, onPickGenre = { genre = it },
+        onReset = { year = "All"; genre = "All" },
         onDismiss = { showFilter = false }
     )
 }
@@ -950,6 +977,9 @@ private fun FilterSheet(
     years: List<String>,
     year: String,
     onPickYear: (String) -> Unit,
+    genres: List<String>,
+    genre: String,
+    onPickGenre: (String) -> Unit,
     onReset: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -960,6 +990,10 @@ private fun FilterSheet(
             FlowRowChips(cats.map { it.name to (it == selected) }) { idx -> onPickCat(cats[idx]) }
             Text("Years", color = TvMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             FlowRowChips((listOf("All") + years).map { it to (it == year) }) { idx -> onPickYear((listOf("All") + years)[idx]) }
+            if (genres.isNotEmpty()) {
+                Text("Genres", color = TvMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                FlowRowChips((listOf("All") + genres).map { it to (it == genre) }) { idx -> onPickGenre((listOf("All") + genres)[idx]) }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 Text(
                     "RESET", color = TvText, fontWeight = FontWeight.Bold,

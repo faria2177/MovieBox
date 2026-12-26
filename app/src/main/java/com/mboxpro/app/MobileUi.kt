@@ -114,6 +114,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -257,6 +259,11 @@ private fun HeroPage(
     val poster = rememberPosterFor(item.url, item.poster)
     val title = prettyTitle(item.title)
     val year = prettyYear(item.title)
+    val heroCtx = LocalContext.current
+    var tmdb by remember(item.title) { mutableStateOf<TmdbInfo?>(null) }
+    LaunchedEffect(item.title) {
+        if (!tv && Tmdb.key(heroCtx).isNotBlank()) tmdb = Tmdb.lookup(heroCtx, item.title, looksLikeSeries(item.subtitle, item.url))
+    }
     Box(Modifier.fillMaxSize()) {
         if (poster != null) NetworkPoster(poster, Modifier.fillMaxSize())
         else Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(TvAccent2, TvAccent, TvBg))))
@@ -294,6 +301,28 @@ private fun HeroPage(
                 color = TvMuted, fontSize = 13.sp
             )
             QualityBadges(item.title, Modifier.padding(top = 6.dp))
+            tmdb?.let { t ->
+                if (!tv && t.rating > 0.0) {
+                    Spacer(Modifier.height(8.dp))
+                    val filled = Math.round(t.rating / 2.0).toInt().coerceIn(0, 5)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        repeat(5) { i ->
+                            Icon(
+                                if (i < filled) Icons.Filled.Star else Icons.Filled.StarBorder, null,
+                                tint = Color(0xFFFFC107), modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+                if (!tv && t.overview.isNotBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        t.overview, color = TvText.copy(alpha = 0.85f), fontSize = 12.sp, lineHeight = 17.sp,
+                        textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 8.dp)
+                    )
+                }
+            }
             Spacer(Modifier.height(14.dp))
             if (!tv) MoreDashedButton { onPlay(item) } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (tv) Text("‹", color = Color.White, fontSize = 26.sp, modifier = Modifier.tvClickable(CircleShape) { onPrev() }.padding(horizontal = 12.dp))

@@ -124,6 +124,7 @@ internal fun AppLockHost() {
 internal object WhatsNew {
     private const val KEY = "last_seen_version"
     private val notes = mapOf(
+        "4.22.0" to "• Series: season tabs with green underline\n• Episode rows with S01 / E04 badges and play button",
         "4.21.0" to "• Movies and TV Shows: filter sheet (categories, years) with RESET / FILTER\n• Year is read from the title",
         "4.20.0" to "• Movies and TV Shows tabs show a poster grid with category chips\n• Tap a category chip to load its titles",
         "4.19.0" to "• Bottom bar: Home · Search · Movies · TV Shows · Me\n• Me replaces Live TV; My List opens from Me\n• Logo changed to MBoxPro",

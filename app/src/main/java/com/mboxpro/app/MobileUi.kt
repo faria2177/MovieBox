@@ -107,6 +107,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.filled.Pause
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -1389,6 +1390,7 @@ private fun MobileDetailScreen(
                         playing = inlineIndex,
                         allOpen = showAllEpisodes,
                         onSeasonClick = { showSeasons = true },
+                        onSeasonPick = { seasonIdx = it; inlineIndex = null },
                         onAll = { showAllEpisodes = !showAllEpisodes },
                         onEpisode = { i -> MiniPlayer.close(); inlineIndex = i }
                     )
@@ -1561,48 +1563,107 @@ private fun SeriesPicker(
     playing: Int?,
     allOpen: Boolean,
     onSeasonClick: () -> Unit,
+    onSeasonPick: (Int) -> Unit = {},
     onAll: () -> Unit,
     onEpisode: (Int) -> Unit
 ) {
     val context = LocalContext.current
     val wv = WatchedStore.version
-    val chipsState = androidx.compose.foundation.lazy.rememberLazyListState()
-    LaunchedEffect(playing) { playing?.let { if (it in episodes.indices) chipsState.animateScrollToItem(it) } }
     Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
-        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Episodes", color = TvText, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.width(8.dp))
-            if (episodes.isNotEmpty()) Text("${episodes.size}", color = TvMuted, fontSize = 13.sp)
-            Spacer(Modifier.weight(1f))
-            if (usesSeasons && seasons.isNotEmpty()) {
+        // ── Season tabs (MovieBox style: উপরে সারি, নির্বাচিতটার নিচে সবুজ দাগ) ──
+        if (usesSeasons && seasons.size > 1) {
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                itemsIndexed(seasons) { i, name ->
+                    val sel = i == seasonIdx
+                    val label = SeasonUi.seasonNo(name)?.let { "SEASON %d".format(it) } ?: name.uppercase()
+                    Column(Modifier.clickable { onSeasonPick(i) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(label, color = if (sel) TvText else TvMuted, fontSize = 13.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium)
+                        Spacer(Modifier.height(6.dp))
+                        Box(Modifier.width(if (sel) 56.dp else 0.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(if (sel) TvAccent else Color.Transparent))
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+        } else if (usesSeasons && seasons.isNotEmpty()) {
+            Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(
                     Modifier.clip(RoundedCornerShape(8.dp)).background(TvCard)
-                        .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(8.dp))
                         .clickable { onSeasonClick() }.padding(horizontal = 12.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(SeasonUi.seasonNo(seasons[seasonIdx])?.let { "Season %02d".format(it) } ?: seasons[seasonIdx], color = TvText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Icon(Icons.Filled.KeyboardArrowDown, null, tint = TvText, modifier = Modifier.size(18.dp))
+                    Text(SeasonUi.seasonNo(seasons[seasonIdx])?.let { "SEASON %d".format(it) } ?: seasons[seasonIdx], color = TvText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
+            Spacer(Modifier.height(14.dp))
         }
-        Spacer(Modifier.height(10.dp))
+
         if (loading) {
             Box(Modifier.fillMaxWidth().height(44.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = TvAccent, strokeWidth = 2.dp, modifier = Modifier.size(22.dp)) }
         } else if (episodes.isEmpty()) {
             Text("No episodes found in this season", color = TvMuted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp))
         } else {
-            LazyRow(state = chipsState, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item {
-                    EpChip("All", selected = allOpen, watched = false) { onAll() }
-                }
-                items(episodes.size) { i ->
-                    val e = episodes[i]
+            val seasonNo = seasons.getOrNull(seasonIdx)?.let { SeasonUi.seasonNo(it) } ?: 1
+            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                episodes.forEachIndexed { i, e ->
                     val no = SeasonUi.episodeNo(e.name) ?: (i + 1)
-                    EpChip("%02d".format(no), selected = playing == i, watched = wv >= 0 && WatchedStore.isWatched(context, e.url)) { onEpisode(i) }
+                    val isPlaying = playing == i
+                    val watchedNow = wv >= 0 && WatchedStore.isWatched(context, e.url)
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                            .background(if (isPlaying) TvAccent.copy(alpha = 0.14f) else TvCard)
+                            .clickable { onEpisode(i) }
+                            .padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(Modifier.size(width = 96.dp, height = 56.dp).clip(RoundedCornerShape(8.dp)).background(TvBg.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
+                            Text("%02d".format(no), color = TvMuted, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                episodeTitle(e.name, no),
+                                color = if (watchedNow && !isPlaying) TvMuted else TvText,
+                                fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                EpPill("S%02d".format(seasonNo))
+                                Spacer(Modifier.width(6.dp))
+                                EpPill("E%02d".format(no), accent = true)
+                            }
+                        }
+                        Icon(
+                            if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Play",
+                            tint = if (isPlaying) TvAccent else TvText, modifier = Modifier.size(28.dp)
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+/** এপিসোডের ফাইলের নাম থেকে S/E অংশ বাদ দিয়ে শুধু শিরোনাম */
+internal fun episodeTitle(fileName: String, no: Int): String {
+    val base = fileName.substringBeforeLast(".")
+        .replace(Regex("(?i)s\\d{1,2}\\s*[-_. ]?\\s*e(?:p)?\\s*\\d{1,3}"), " ")
+        .replace(Regex("(?i)\\b(?:episode|ep)\\s*\\d{1,3}\\b"), " ")
+        .replace(Regex("[._]+"), " ")
+        .replace(Regex("\\s+"), " ")
+        .trim(' ', '-')
+    return base.ifBlank { "Episode %02d".format(no) }
+}
+
+@Composable
+private fun EpPill(text: String, accent: Boolean = false) {
+    Row(
+        Modifier.clip(RoundedCornerShape(6.dp))
+            .border(1.dp, if (accent) TvAccent else Color.White.copy(alpha = 0.2f), RoundedCornerShape(6.dp))
+            .padding(horizontal = 7.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(text, color = if (accent) TvAccent else TvMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
     }
 }
 

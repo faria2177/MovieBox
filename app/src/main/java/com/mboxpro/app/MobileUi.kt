@@ -108,6 +108,12 @@ import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.NorthEast
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -214,6 +220,30 @@ private fun TvHero(
     }
 }
 
+/** ফোনের হিরো: ড্যাশড বর্ডারের "MORE" বাটন (ভিডিওর মতো) */
+@Composable
+private fun MoreDashedButton(onClick: () -> Unit) {
+    val density = LocalDensity.current.density
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(24.dp))
+            .drawBehind {
+                drawRoundRect(
+                    color = Color.White.copy(alpha = 0.7f),
+                    cornerRadius = CornerRadius(24f * density),
+                    style = Stroke(width = 1.5f * density, pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f * density, 7f * density)))
+                )
+            }
+            .clickable { onClick() }
+            .padding(horizontal = 26.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Filled.NorthEast, null, tint = Color.White, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(6.dp))
+        Text("MORE", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+    }
+}
+
 @Composable
 private fun HeroPage(
     item: Recommendation,
@@ -265,7 +295,7 @@ private fun HeroPage(
             )
             QualityBadges(item.title, Modifier.padding(top = 6.dp))
             Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!tv) MoreDashedButton { onPlay(item) } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (tv) Text("‹", color = Color.White, fontSize = 26.sp, modifier = Modifier.tvClickable(CircleShape) { onPrev() }.padding(horizontal = 12.dp))
                 Row(
                     Modifier.tvClickable(RoundedCornerShape(26.dp)) { onPlay(item) }.background(Color.White).padding(horizontal = 26.dp, vertical = 11.dp),

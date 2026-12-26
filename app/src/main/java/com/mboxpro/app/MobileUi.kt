@@ -102,6 +102,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.lazy.itemsIndexed
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -797,9 +802,14 @@ private fun MobileCategoryGrid(
     var selected by remember(cats) { mutableStateOf(cats.firstOrNull()) }
     var items by remember { mutableStateOf(emptyList<MediaEntry>()) }
     var loading by remember { mutableStateOf(false) }
+    var year by remember { mutableStateOf("All") }
+    var showFilter by remember { mutableStateOf(false) }
+    val years = remember(items) { items.map { yearOf(it.name) }.filter { it.isNotEmpty() }.distinct().sortedDescending() }
+    val shownItems = remember(items, year) { if (year == "All") items else items.filter { yearOf(it.name) == year } }
 
     LaunchedEffect(selected) {
         val cat = selected ?: return@LaunchedEffect
+        year = "All"
         loading = true
         items = withContext(Dispatchers.IO) {
             cat.urls.firstOrNull()?.let { scanFolder(it).getOrNull() }.orEmpty()
@@ -816,12 +826,22 @@ private fun MobileCategoryGrid(
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column {
-                Text(title, color = TvText, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, color = TvText, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                    Icon(
+                        Icons.Filled.FilterList, "Filter", tint = TvText,
+                        modifier = Modifier.size(26.dp).clickable { showFilter = true }
+                    )
+                }
                 Spacer(Modifier.height(10.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(cats, key = { it.url }) { c ->
                         TvChip(c.name, selected = selected == c) { selected = c }
                     }
+                }
+                if (year != "All") {
+                    Spacer(Modifier.height(8.dp))
+                    Text("Year: $year", color = TvAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.height(8.dp))
             }
@@ -836,12 +856,64 @@ private fun MobileCategoryGrid(
         if (!loading && items.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
             Text("Nothing here yet.", color = TvMuted, fontSize = 14.sp, modifier = Modifier.padding(top = 20.dp))
         }
-        items(items, key = { it.url }) { e ->
+        items(shownItems, key = { it.url }) { e ->
             TvPosterCard(
                 e.name, e.url, null,
                 if (e.isVideo) "VIDEO" else if (seriesOnly) "SERIES" else "MOVIE"
             ) { if (e.isVideo) onPlay(e) else onOpen(e) }
         }
+    }
+
+    if (showFilter) FilterSheet(
+        cats = cats, selected = selected, onPickCat = { selected = it },
+        years = years, year = year, onPickYear = { year = it },
+        onReset = { year = "All" },
+        onDismiss = { showFilter = false }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FilterSheet(
+    cats: List<Category>,
+    selected: Category?,
+    onPickCat: (Category) -> Unit,
+    years: List<String>,
+    year: String,
+    onPickYear: (String) -> Unit,
+    onReset: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = TvPanel) {
+        Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("Filters", color = TvText, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+            Text("Categories", color = TvMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            FlowRowChips(cats.map { it.name to (it == selected) }) { idx -> onPickCat(cats[idx]) }
+            Text("Years", color = TvMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            FlowRowChips((listOf("All") + years).map { it to (it == year) }) { idx -> onPickYear((listOf("All") + years)[idx]) }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    "RESET", color = TvText, fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(TvCard)
+                        .clickable { onReset() }.padding(vertical = 14.dp)
+                )
+                Text(
+                    "FILTER", color = Color.White, fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(TvAccent)
+                        .clickable { onDismiss() }.padding(vertical = 14.dp)
+                )
+            }
+        }
+    }
+}
+
+/** সহজ wrap-করা চিপ সারি (FlowRow-এর বদলে কম নির্ভরশীল) */
+@Composable
+private fun FlowRowChips(items: List<Pair<String, Boolean>>, onClick: (Int) -> Unit) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        itemsIndexed(items) { idx, (label, sel) -> TvChip(label, selected = sel) { onClick(idx) } }
     }
 }
 

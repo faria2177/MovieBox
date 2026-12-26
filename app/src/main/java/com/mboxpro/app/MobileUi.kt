@@ -115,7 +115,14 @@ private enum class MTab(val label: String, val icon: ImageVector) {
     EXPLORE("Explore", Icons.Filled.Explore),
     SEARCH("Search", Icons.Filled.Search),
     WATCHLIST("My List", Icons.Filled.Bookmark),
-    MORE("Me", Icons.Filled.Person)
+    MOVIES("Movies", Icons.Filled.Movie),
+    TVSHOWS("TV Shows", Icons.Filled.Tv),
+    MORE("Me", Icons.Filled.Person);
+
+    companion object {
+        /** নিচের বারে যা দেখাবে: Home · Search · Movies · TV Shows · Me */
+        val bar = listOf(HOME, SEARCH, MOVIES, TVSHOWS, MORE)
+    }
 }
 
 /** পোস্টার URL খোঁজা: দেওয়া থাকলে সেটা, নইলে API hint / ক্যাশ / ফোল্ডার থেকে */
@@ -421,6 +428,8 @@ fun MobileProApp() {
                         onPlay = { play(listOf(PlayItem(it.title, it.url)), 0, it.poster) }
                     )
                     MTab.EXPLORE -> MobileExplore(onCategory = { openFolder(it.name, it.url, fresh = true) }, onServer = { switchServer(it) })
+                    MTab.MOVIES -> MobileExplore(title = "Movies", seriesOnly = false, onCategory = { openFolder(it.name, it.url, fresh = true) }, onServer = { switchServer(it) })
+                    MTab.TVSHOWS -> MobileExplore(title = "TV Shows", seriesOnly = true, onCategory = { openFolder(it.name, it.url, fresh = true) }, onServer = { switchServer(it) })
                     MTab.WATCHLIST -> MobileGrid(
                         title = "My List",
                         items = favorites,
@@ -465,9 +474,9 @@ private fun MobileBottomBar(current: MTab, modifier: Modifier, onSelect: (MTab) 
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.Bottom
             ) {
-                MTab.values().forEach { t ->
+                MTab.bar.forEach { t ->
                     val sel = t == current
-                    val centre = t == MTab.SEARCH
+                    val centre = false
                     Column(
                         Modifier.weight(1f).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onSelect(t) },
                         horizontalAlignment = Alignment.CenterHorizontally
@@ -772,7 +781,12 @@ private fun MobileSearch(onOpen: (SearchHit) -> Unit, onPlay: (SearchHit) -> Uni
 
 /* ---------------- EXPLORE ---------------- */
 @Composable
-private fun MobileExplore(onCategory: (Category) -> Unit, onServer: (MediaServer) -> Unit) {
+private fun MobileExplore(
+    title: String = "Explore",
+    seriesOnly: Boolean? = null,
+    onCategory: (Category) -> Unit,
+    onServer: (MediaServer) -> Unit
+) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
         modifier = Modifier.fillMaxSize().statusBarsPadding(),
@@ -782,11 +796,11 @@ private fun MobileExplore(onCategory: (Category) -> Unit, onServer: (MediaServer
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column {
-                Text("Explore", color = TvText, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+                Text(title, color = TvText, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
                 Text("${currentServer.name} — all categories", color = TvMuted, fontSize = 13.sp)
             }
         }
-        items(categories, key = { "c" + it.url }) { c ->
+        items(categories.filter { seriesOnly == null || looksLikeSeries(it.name) == seriesOnly }, key = { "c" + it.url }) { c ->
             Box(
                 Modifier
                     .fillMaxWidth()

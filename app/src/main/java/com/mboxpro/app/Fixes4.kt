@@ -217,7 +217,7 @@ internal fun java.net.URLConnection.lengthCompat(): Long =
 
 /** Netflix-style wordmark: tall condensed heavy capitals, letters grow toward both ends (bow curve), soft shadow. */
 @androidx.compose.runtime.Composable
-internal fun BrandWordmark(height: androidx.compose.ui.unit.Dp, color: androidx.compose.ui.graphics.Color = TvAccent, text: String = "MBOX PRO") {
+internal fun BrandWordmark(height: androidx.compose.ui.unit.Dp, color: androidx.compose.ui.graphics.Color = TvAccent, text: String = "MBoxPro") {
     val chars = text.toList()
     val mid = (chars.size - 1) / 2f
     androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {

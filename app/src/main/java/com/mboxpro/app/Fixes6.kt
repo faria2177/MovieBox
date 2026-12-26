@@ -124,6 +124,7 @@ internal fun AppLockHost() {
 internal object WhatsNew {
     private const val KEY = "last_seen_version"
     private val notes = mapOf(
+        "4.19.0" to "• Bottom bar: Home · Search · Movies · TV Shows · Me\n• Me replaces Live TV; My List opens from Me\n• Logo changed to MBoxPro",
         "4.18.0" to "• Search history chips under the search box\n" +
             "• Optional App lock (Settings → Security) using your phone's PIN, pattern or fingerprint\n" +
             "• This \"What's new\" note after every update"

@@ -532,9 +532,9 @@ private fun MobileBottomBar(current: MTab, modifier: Modifier, onSelect: (MTab) 
                             ) { Icon(t.icon, t.label, tint = Color.White, modifier = Modifier.size(26.dp)) }
                             Text(t.label, color = if (sel) TvAccent else TvMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.offset(y = (-10).dp))
                         } else {
-                            Icon(t.icon, t.label, tint = if (sel) TvAccent else TvMuted, modifier = Modifier.size(24.dp))
+                            Icon(t.icon, t.label, tint = if (sel) Color.White else TvMuted, modifier = Modifier.size(24.dp))
                             Spacer(Modifier.height(2.dp))
-                            Text(t.label, color = if (sel) TvAccent else TvMuted, fontSize = 10.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium)
+                            Text(t.label, color = if (sel) Color.White else TvMuted, fontSize = 10.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium)
                         }
                     }
                 }

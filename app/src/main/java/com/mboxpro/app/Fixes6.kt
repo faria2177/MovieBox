@@ -124,6 +124,7 @@ internal fun AppLockHost() {
 internal object WhatsNew {
     private const val KEY = "last_seen_version"
     private val notes = mapOf(
+        "4.24.1" to "• Bottom bar: active tab is white (inactive grey), like the reference style",
         "4.24.0" to "• Search: 3-column poster grid, ALL / MOVIES / TV SERIES underline tabs\n• Server toggle moved to the right",
         "4.23.0" to "• Home hero: dashed MORE button (Play and My List removed on phone)",
         "4.22.0" to "• Series: season tabs with green underline\n• Episode rows with S01 / E04 badges and play button",

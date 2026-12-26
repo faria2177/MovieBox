@@ -745,7 +745,7 @@ private fun MobileSearch(onOpen: (SearchHit) -> Unit, onPlay: (SearchHit) -> Uni
     }
 
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(108.dp),
+        columns = GridCells.Fixed(3),
         modifier = Modifier.fillMaxSize().statusBarsPadding(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -785,9 +785,18 @@ private fun MobileSearch(onOpen: (SearchHit) -> Unit, onPlay: (SearchHit) -> Uni
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item { TvChip(if (allServers) "🌐 All servers" else "📍 This server", selected = allServers) { allServers = !allServers } }
-                    items(listOf("All", "Movies", "Series")) { f -> TvChip(f, selected = filter == f) { filter = f } }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                        listOf("All" to "ALL", "Movies" to "MOVIES", "Series" to "TV SERIES").forEach { (key, label) ->
+                            val sel = filter == key
+                            Column(Modifier.clickable { filter = key }, horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(label, color = if (sel) TvText else TvMuted, fontSize = 13.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium)
+                                Spacer(Modifier.height(5.dp))
+                                Box(Modifier.width(if (sel) 44.dp else 0.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(if (sel) TvAccent else Color.Transparent))
+                            }
+                        }
+                    }
+                    TvChip(if (allServers) "🌐 All" else "📍 This", selected = allServers) { allServers = !allServers }
                 }
                 if (query.isEmpty() && history.isNotEmpty()) {
                     Spacer(Modifier.height(12.dp))

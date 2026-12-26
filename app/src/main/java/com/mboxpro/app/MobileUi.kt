@@ -103,6 +103,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -428,8 +430,12 @@ fun MobileProApp() {
                         onPlay = { play(listOf(PlayItem(it.title, it.url)), 0, it.poster) }
                     )
                     MTab.EXPLORE -> MobileExplore(onCategory = { openFolder(it.name, it.url, fresh = true) }, onServer = { switchServer(it) })
-                    MTab.MOVIES -> MobileExplore(title = "Movies", seriesOnly = false, onCategory = { openFolder(it.name, it.url, fresh = true) }, onServer = { switchServer(it) })
-                    MTab.TVSHOWS -> MobileExplore(title = "TV Shows", seriesOnly = true, onCategory = { openFolder(it.name, it.url, fresh = true) }, onServer = { switchServer(it) })
+                    MTab.MOVIES -> MobileCategoryGrid(title = "Movies", seriesOnly = false,
+                        onOpen = { openFolder(it.name, it.url, null, fresh = true) },
+                        onPlay = { play(listOf(PlayItem(it.name, it.url)), 0, null) })
+                    MTab.TVSHOWS -> MobileCategoryGrid(title = "TV Shows", seriesOnly = true,
+                        onOpen = { openFolder(it.name, it.url, null, fresh = true) },
+                        onPlay = { play(listOf(PlayItem(it.name, it.url)), 0, null) })
                     MTab.WATCHLIST -> MobileGrid(
                         title = "My List",
                         items = favorites,
@@ -775,6 +781,66 @@ private fun MobileSearch(onOpen: (SearchHit) -> Unit, onPlay: (SearchHit) -> Uni
                 hit.poster,
                 if (hit.isVideo) "VIDEO" else if (looksLikeSeries(hit.subtitle, hit.url)) "SERIES" else "MOVIE"
             ) { if (hit.isVideo) onPlay(hit) else onOpen(hit) }
+        }
+    }
+}
+
+/* ---------------- MOVIES / TV SHOWS: ক্যাটাগরি চিপ + পোস্টার গ্রিড ---------------- */
+@Composable
+private fun MobileCategoryGrid(
+    title: String,
+    seriesOnly: Boolean,
+    onOpen: (MediaEntry) -> Unit,
+    onPlay: (MediaEntry) -> Unit
+) {
+    val cats = remember(categories, seriesOnly) { categories.filter { looksLikeSeries(it.name) == seriesOnly } }
+    var selected by remember(cats) { mutableStateOf(cats.firstOrNull()) }
+    var items by remember { mutableStateOf(emptyList<MediaEntry>()) }
+    var loading by remember { mutableStateOf(false) }
+
+    LaunchedEffect(selected) {
+        val cat = selected ?: return@LaunchedEffect
+        loading = true
+        items = withContext(Dispatchers.IO) {
+            cat.urls.firstOrNull()?.let { scanFolder(it).getOrNull() }.orEmpty()
+        }.filter { it.isFolder || it.isVideo }
+        loading = false
+    }
+
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(3),
+        modifier = Modifier.fillMaxSize().statusBarsPadding(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 120.dp)
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Column {
+                Text(title, color = TvText, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+                Spacer(Modifier.height(10.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(cats, key = { it.url }) { c ->
+                        TvChip(c.name, selected = selected == c) { selected = c }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+        if (loading) item(span = { GridItemSpan(maxLineSpan) }) {
+            Row(Modifier.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(color = TvAccent, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(10.dp))
+                Text("Loading…", color = TvMuted)
+            }
+        }
+        if (!loading && items.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+            Text("Nothing here yet.", color = TvMuted, fontSize = 14.sp, modifier = Modifier.padding(top = 20.dp))
+        }
+        items(items, key = { it.url }) { e ->
+            TvPosterCard(
+                e.name, e.url, null,
+                if (e.isVideo) "VIDEO" else if (seriesOnly) "SERIES" else "MOVIE"
+            ) { if (e.isVideo) onPlay(e) else onOpen(e) }
         }
     }
 }

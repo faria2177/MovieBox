@@ -126,6 +126,10 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.FilterAlt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.ui.platform.LocalConfiguration
+import java.util.Locale
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.PlayCircle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -472,6 +476,7 @@ fun MobileProApp() {
                 val loc = folderStack.last()
                 MobileDetailScreen(
                     location = loc,
+                    parentTitle = folderStack.getOrNull(folderStack.size - 2)?.title.orEmpty(),
                     isFavorite = favorites.any { it.url == loc.url },
                     onBack = { folderStack = folderStack.dropLast(1) },
                     onToggleFavorite = { toggleFav(Recommendation(loc.title, loc.url, loc.poster, "Saved Item")) },
@@ -1484,6 +1489,7 @@ internal object BuildConfigInfo {
 @Composable
 private fun MobileDetailScreen(
     location: FolderLocation,
+    parentTitle: String = "",
     isFavorite: Boolean,
     onBack: () -> Unit,
     onToggleFavorite: () -> Unit,
@@ -1534,6 +1540,36 @@ private fun MobileDetailScreen(
     val epVideos = if (usesSeasons) seasonVideos.orEmpty() else videos
     val queue = epVideos.map { PlayItem(it.name, it.url) }
     val isSeries = epVideos.size > 1 || usesSeasons || looksLikeSeries(location.title)
+    // TMDB তথ্য (কী থাকলে): রেটিং, বিবরণ, জনরা, ট্রেইলার, এপিসোড স্টিল
+    var tmdb by remember(location.title) { mutableStateOf<TmdbInfo?>(null) }
+    var stills by remember(location.url) { mutableStateOf(emptyMap<String, String>()) }
+    var overviewOpen by remember(location.url) { mutableStateOf(false) }
+    LaunchedEffect(location.title, isSeries) {
+        if (Tmdb.key(context).isNotBlank()) tmdb = Tmdb.lookup(context, location.title, isSeries)
+    }
+    LaunchedEffect(tmdb?.id, seasonIdx, epVideos.firstOrNull()?.url) {
+        val t = tmdb ?: return@LaunchedEffect
+        if (!isSeries || t.id <= 0) return@LaunchedEffect
+        val sNo = seasonFolders.getOrNull(seasonIdx)?.let { SeasonUi.seasonNo(it.name) } ?: 1
+        val gate = kotlinx.coroutines.sync.Semaphore(3)
+        epVideos.forEachIndexed { i, ep ->
+            if (!stills.containsKey(ep.url)) launch {
+                gate.acquire()
+                try {
+                    val no = SeasonUi.episodeNo(ep.name) ?: (i + 1)
+                    Tmdb.episodeStill(context, t.id, sNo, no)?.let { u -> stills = stills + (ep.url to u) }
+                } finally {
+                    gate.release()
+                }
+            }
+        }
+    }
+    val openTrailer: (String) -> Unit = { key ->
+        try {
+            context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/watch?v=$key")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) {
+        }
+    }
     // MovieBox style: the video plays right here at the top of the page
     var inlineIndex by remember(location.url) { mutableStateOf<Int?>(null) }
     val inlineItem = inlineIndex?.let { queue.getOrNull(it) }
@@ -1559,54 +1595,26 @@ private fun MobileDetailScreen(
             contentPadding = PaddingValues(bottom = 40.dp)
         ) {
             if (inlineItem == null) item(span = { GridItemSpan(maxLineSpan) }) {
-                Box(Modifier.fillMaxWidth().height(420.dp)) {
-                    if (poster != null) NetworkPoster(poster, Modifier.fillMaxSize().blur(18.dp))
-                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to TvBg.copy(alpha = 0.35f), 0.7f to TvBg.copy(alpha = 0.85f), 1f to TvBg)))
-                    Column(
-                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Box(Modifier.width(150.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(14.dp)).background(TvCard).border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(14.dp))) {
-                            if (poster != null) NetworkPoster(poster, Modifier.fillMaxSize())
-                        }
-                        Spacer(Modifier.height(14.dp))
-                        Text(prettyTitle(location.title), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            listOf(prettyYear(location.title), if (isSeries) "Series" else "Movie", if (videos.size > 1) "${videos.size} episodes" else "", currentServer.name)
-                                .filter { it.isNotBlank() }.joinToString("  •  "),
-                            color = TvMuted,
-                            fontSize = 12.sp
-                        )
-                    }
-                }
-            }
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Column(Modifier.padding(horizontal = 16.dp)) {
-                    if (epVideos.isNotEmpty() && inlineItem == null) {
-                        Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                                .background(Brush.linearGradient(listOf(TvAccent, TvAccent2)))
-                                .clickable { MiniPlayer.close(); inlineIndex = 0 }.padding(vertical = 14.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Filled.PlayArrow, null, tint = Color.White)
-                            Spacer(Modifier.width(6.dp))
-                            Text(if (isSeries && epVideos.size > 1) (if (usesSeasons) "Play S%02d E%02d".format(SeasonUi.seasonNo(seasonFolders[seasonIdx].name) ?: 1, SeasonUi.episodeNo(epVideos[0].name) ?: 1) else "Play E1") else "Play", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                        }
-                        Spacer(Modifier.height(10.dp))
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        DetailAction(if (isFavorite) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder, if (isFavorite) "In My List" else "My List", Modifier.weight(1f), onToggleFavorite)
-                        if (videos.isNotEmpty() && downloadsEnabled) {
-                            DetailAction(Icons.Filled.Download, if (videos.size > 1) "Download all" else "Download", Modifier.weight(1f)) {
-                                videos.forEach { DownloadQueueManager.enqueue(context, it) }
-                                Toast.makeText(context, "${videos.size} videos added to downloads", Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    }
-                }
+                DetailHeader(
+                    title = prettyTitle(location.title),
+                    year = prettyYear(location.title),
+                    poster = poster ?: tmdb?.poster,
+                    parent = parentTitle,
+                    tmdb = tmdb,
+                    isSeries = isSeries,
+                    isFavorite = isFavorite,
+                    downloadable = videos.isNotEmpty() && downloadsEnabled,
+                    hasPlay = epVideos.isNotEmpty(),
+                    overviewOpen = overviewOpen,
+                    onToggleOverview = { overviewOpen = !overviewOpen },
+                    onPlay = { MiniPlayer.close(); inlineIndex = 0 },
+                    onToggleFavorite = onToggleFavorite,
+                    onDownload = {
+                        videos.forEach { DownloadQueueManager.enqueue(context, it) }
+                        Toast.makeText(context, "${videos.size} videos added to downloads", Toast.LENGTH_SHORT).show()
+                    },
+                    onTrailer = openTrailer
+                )
             }
 
             if (isSeries && (usesSeasons || epVideos.size > 1)) {
@@ -1621,13 +1629,12 @@ private fun MobileDetailScreen(
                         allOpen = showAllEpisodes,
                         onSeasonClick = { showSeasons = true },
                         onSeasonPick = { seasonIdx = it; inlineIndex = null },
+                        stills = stills,
+                        fallbackPoster = poster ?: tmdb?.poster,
                         onAll = { showAllEpisodes = !showAllEpisodes },
                         onEpisode = { i -> MiniPlayer.close(); inlineIndex = i }
                     )
                 }
-            }
-            if (videos.isNotEmpty() || folders.any { it.name.contains("season", true) }) {
-                item(span = { GridItemSpan(maxLineSpan) }) { TmdbInfoBlock(location.title, isSeries) }
             }
             if (loading) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
@@ -1712,10 +1719,150 @@ private fun MobileDetailScreen(
                 .padding(12.dp)
                 .size(40.dp)
                 .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.5f))
+                .background(Color.White)
                 .clickable { onBack() },
             contentAlignment = Alignment.Center
-        ) { Icon(Icons.Filled.ArrowBack, "Back", tint = Color.White) }
+        ) { Icon(Icons.Filled.ArrowBack, "Back", tint = Color(0xFF111111)) }
+    }
+}
+
+/* ---------- ডিটেইল হেডার: পোস্টার + শিরোনাম + রেটিং + ক্যাটাগরি + জনরা + প্লে + বিবরণ + ট্রেইলার ---------- */
+@Composable
+private fun DetailHeader(
+    title: String,
+    year: String,
+    poster: String?,
+    parent: String,
+    tmdb: TmdbInfo?,
+    isSeries: Boolean,
+    isFavorite: Boolean,
+    downloadable: Boolean,
+    hasPlay: Boolean,
+    overviewOpen: Boolean,
+    onToggleOverview: () -> Unit,
+    onPlay: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onDownload: () -> Unit,
+    onTrailer: (String) -> Unit
+) {
+    Column(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 64.dp)) {
+        Row(verticalAlignment = Alignment.Top) {
+            Box(
+                Modifier.width(128.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(TvCard),
+                contentAlignment = Alignment.Center
+            ) {
+                if (poster != null) NetworkPoster(poster, Modifier.fillMaxSize())
+                else Icon(Icons.Filled.Movie, null, tint = TvMuted, modifier = Modifier.size(36.dp))
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f).padding(top = 4.dp)) {
+                Text(title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 26.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                if (tmdb != null && tmdb.rating > 0) {
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("(" + String.format(Locale.US, "%.1f", tmdb.rating) + ")", color = Color(0xFFFFC107), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Spacer(Modifier.width(6.dp))
+                        val filled = Math.round(tmdb.rating / 2.0).toInt().coerceIn(0, 5)
+                        repeat(5) { i ->
+                            Icon(
+                                if (i < filled) Icons.Filled.Star else Icons.Filled.StarBorder, null,
+                                tint = Color(0xFFFFC107), modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
+                }
+                if (parent.isNotBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.FolderOpen, null, tint = FilterMint, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(parent, color = FilterMint, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                val meta = listOf(year, if (isSeries) "Series" else "Movie").filter { it.isNotBlank() }.joinToString("  •  ")
+                if (meta.isNotBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(meta, color = TvMuted, fontSize = 12.sp)
+                }
+            }
+        }
+
+        if (tmdb != null && tmdb.genres.isNotEmpty()) {
+            Spacer(Modifier.height(14.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(tmdb.genres.take(5)) { g ->
+                    Text(
+                        g, color = Color.White, fontSize = 13.sp,
+                        modifier = Modifier.border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(20.dp)).padding(horizontal = 14.dp, vertical = 6.dp)
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(
+                Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF3A3A40)).clickable { onToggleFavorite() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(if (isFavorite) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder, "My List", tint = Color.White)
+            }
+            if (hasPlay) {
+                Row(
+                    Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(12.dp)).background(FilterRed).clickable { onPlay() },
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Filled.PlayArrow, null, tint = Color.White)
+                    Spacer(Modifier.width(6.dp))
+                    Text("PLAY", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                }
+            }
+            if (downloadable) {
+                Box(
+                    Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF3A3A40)).clickable { onDownload() },
+                    contentAlignment = Alignment.Center
+                ) { Icon(Icons.Filled.Download, "Download", tint = Color.White) }
+            }
+        }
+
+        if (tmdb != null && tmdb.overview.isNotBlank()) {
+            Spacer(Modifier.height(14.dp))
+            Text(
+                tmdb.overview,
+                color = TvText.copy(alpha = 0.88f), fontSize = 14.sp, lineHeight = 20.sp,
+                maxLines = if (overviewOpen) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis
+            )
+            Row(
+                Modifier.fillMaxWidth().clickable { onToggleOverview() }.padding(vertical = 6.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(if (overviewOpen) Icons.Filled.ArrowUpward else Icons.Filled.ArrowDownward, null, tint = TvMuted, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (overviewOpen) "Less" else "More", color = TvMuted, fontSize = 14.sp)
+            }
+        }
+
+        val trailer = tmdb?.trailerKey
+        if (trailer != null) {
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.PlayCircle, null, tint = Color.White, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Trailers", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(8.dp))
+            Box(
+                Modifier.width(200.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(TvCard).clickable { onTrailer(trailer) }
+            ) {
+                NetworkPoster("https://img.youtube.com/vi/$trailer/hqdefault.jpg", Modifier.fillMaxSize())
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f)))
+                Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.align(Alignment.Center).size(40.dp))
+                Text("Trailer", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.BottomStart).padding(8.dp))
+            }
+        }
+        Spacer(Modifier.height(18.dp))
     }
 }
 
@@ -1794,6 +1941,8 @@ private fun SeriesPicker(
     allOpen: Boolean,
     onSeasonClick: () -> Unit,
     onSeasonPick: (Int) -> Unit = {},
+    stills: Map<String, String> = emptyMap(),
+    fallbackPoster: String? = null,
     onAll: () -> Unit,
     onEpisode: (Int) -> Unit
 ) {
@@ -1845,8 +1994,10 @@ private fun SeriesPicker(
                             .padding(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(Modifier.size(width = 96.dp, height = 56.dp).clip(RoundedCornerShape(8.dp)).background(TvBg.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
-                            Text("%02d".format(no), color = TvMuted, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Box(Modifier.size(width = 120.dp, height = 68.dp).clip(RoundedCornerShape(8.dp)).background(TvBg.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
+                            val thumb = stills[e.url] ?: fallbackPoster
+                            if (thumb != null) NetworkPoster(thumb, Modifier.fillMaxSize())
+                            else Text("%02d".format(no), color = TvMuted, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         }
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {

@@ -916,7 +916,8 @@ internal data class TmdbInfo(
     val backdrop: String?,
     val poster: String?,
     val cast: List<String>,
-    val trailerKey: String?
+    val trailerKey: String?,
+    val id: Int = 0
 )
 
 internal object Tmdb {
@@ -973,7 +974,8 @@ internal object Tmdb {
                     backdrop = d.optString("backdrop_path").takeIf { it.isNotBlank() && it != "null" }?.let { "https://image.tmdb.org/t/p/w1280$it" },
                     poster = d.optString("poster_path").takeIf { it.isNotBlank() && it != "null" }?.let { "https://image.tmdb.org/t/p/w500$it" },
                     cast = cast,
-                    trailerKey = trailer
+                    trailerKey = trailer,
+                    id = d.optInt("id", 0)
                 )
             }
         } catch (_: Exception) {
@@ -981,6 +983,24 @@ internal object Tmdb {
         }
         cache[cacheKey] = info
         info
+    }
+
+    private val stillCache = mutableMapOf<String, String?>()
+    /** একটা TV এপিসোডের TMDB স্টিল ছবি (না থাকলে null) */
+    suspend fun episodeStill(c: Context, seriesId: Int, season: Int, episode: Int): String? = withContext(Dispatchers.IO) {
+        val key = key(c)
+        if (key.isBlank() || seriesId <= 0) return@withContext null
+        val ck = "$seriesId-$season-$episode"
+        if (stillCache.containsKey(ck)) return@withContext stillCache[ck]
+        val still = try {
+            get("https://api.themoviedb.org/3/tv/$seriesId/season/$season/episode/$episode?api_key=$key")
+                .optString("still_path").takeIf { it.isNotBlank() && it != "null" }
+                ?.let { "https://image.tmdb.org/t/p/w400$it" }
+        } catch (_: Exception) {
+            null
+        }
+        stillCache[ck] = still
+        still
     }
 }
 

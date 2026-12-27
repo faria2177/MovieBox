@@ -1034,7 +1034,7 @@ private fun FilterSheet(
                 }
 
                 if (genres.isNotEmpty()) {
-                    FilterSectionHeader("Genres", CategoryIcon)
+                    FilterSectionHeader("Genres", Icons.Filled.CategoryIcon)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         (listOf("All") + genres).forEach { g -> FilterChip(g, selected = g == genre) { onPickGenre(g) } }
                     }

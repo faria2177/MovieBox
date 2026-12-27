@@ -117,6 +117,15 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Category as CategoryIcon
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.FilterAlt
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.ui.platform.LocalConfiguration
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -960,6 +969,7 @@ private fun MobileCategoryGrid(
     }
 
     if (showFilter) FilterSheet(
+        title = title,
         cats = cats, selected = selected, onPickCat = { selected = it },
         years = years, year = year, onPickYear = { year = it },
         genres = genres, genre = genre, onPickGenre = { genre = it },
@@ -968,9 +978,20 @@ private fun MobileCategoryGrid(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val FilterBg = Color(0xFF18181B)
+private val FilterText = Color(0xFFF2F2F5)
+private val FilterMuted = Color(0xFF8E8E96)
+private val FilterChipBg = Color(0xFF26262B)
+private val FilterChipSel = Color(0xFF34343B)
+private val FilterBorder = Color(0xFF55555C)
+private val FilterBorderSel = Color(0xFF7A7A82)
+private val FilterMint = Color(0xFF5BE3A4)
+private val FilterRed = Color(0xFFD92D20)
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun FilterSheet(
+    title: String,
     cats: List<Category>,
     selected: Category?,
     onPickCat: (Category) -> Unit,
@@ -983,40 +1004,147 @@ private fun FilterSheet(
     onReset: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = TvPanel) {
-        Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("Filters", color = TvText, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
-            Text("Categories", color = TvMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            FlowRowChips(cats.map { it.name to (it == selected) }) { idx -> onPickCat(cats[idx]) }
-            Text("Years", color = TvMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            FlowRowChips((listOf("All") + years).map { it to (it == year) }) { idx -> onPickYear((listOf("All") + years)[idx]) }
-            if (genres.isNotEmpty()) {
-                Text("Genres", color = TvMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                FlowRowChips((listOf("All") + genres).map { it to (it == genre) }) { idx -> onPickGenre((listOf("All") + genres)[idx]) }
+    val sheetH = LocalConfiguration.current.screenHeightDp.dp * 0.9f
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = FilterBg) {
+        Column(Modifier.height(sheetH).padding(horizontal = 18.dp).padding(bottom = 18.dp)) {
+            // ── শিরোনাম + নিচে নামানোর বোতাম ──
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.FilterList, null, tint = FilterText, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(10.dp))
+                Text("$title Filter", color = FilterText, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Box(
+                    Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(FilterChipBg).clickable { onDismiss() },
+                    contentAlignment = Alignment.Center
+                ) { Icon(Icons.Filled.KeyboardArrowDown, null, tint = FilterText) }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    "RESET", color = TvText, fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(TvCard)
-                        .clickable { onReset() }.padding(vertical = 14.dp)
-                )
-                Text(
-                    "FILTER", color = Color.White, fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(TvAccent)
-                        .clickable { onDismiss() }.padding(vertical = 14.dp)
-                )
+            Spacer(Modifier.height(12.dp))
+
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                if (year != "All" || genre != "All") {
+                    FilterSectionHeader("Filters", Icons.Filled.FilterList)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (year != "All") ActiveFilterChip(year) { onPickYear("All") }
+                        if (genre != "All") ActiveFilterChip(genre) { onPickGenre("All") }
+                    }
+                }
+
+                FilterSectionHeader("Categories", Icons.Filled.FolderOpen)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    cats.forEach { c -> FilterChip(c.name, selected = c == selected) { onPickCat(c) } }
+                }
+
+                if (genres.isNotEmpty()) {
+                    FilterSectionHeader("Genres", CategoryIcon)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        (listOf("All") + genres).forEach { g -> FilterChip(g, selected = g == genre) { onPickGenre(g) } }
+                    }
+                }
+
+                if (years.isNotEmpty()) {
+                    FilterSectionHeader("Years", Icons.Filled.DateRange)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        (listOf("All") + years).chunked(4).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                row.forEach { y ->
+                                    FilterChip(y, selected = y == year, modifier = Modifier.weight(1f), center = true) { onPickYear(y) }
+                                }
+                                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+            }
+
+            // ── নিচের বোতাম: RESET ও FILTER ──
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    Modifier.weight(1f).height(54.dp).clip(RoundedCornerShape(12.dp)).background(FilterChipBg).clickable { onReset() },
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Filled.Refresh, null, tint = FilterText, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("RESET", color = FilterText, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                }
+                Row(
+                    Modifier.weight(1f).height(54.dp).clip(RoundedCornerShape(12.dp)).background(FilterRed).clickable { onDismiss() },
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Filled.FilterAlt, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("FILTER", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                }
             }
         }
     }
 }
 
-/** সহজ wrap-করা চিপ সারি (FlowRow-এর বদলে কম নির্ভরশীল) */
 @Composable
-private fun FlowRowChips(items: List<Pair<String, Boolean>>, onClick: (Int) -> Unit) {
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        itemsIndexed(items) { idx, (label, sel) -> TvChip(label, selected = sel) { onClick(idx) } }
+private fun FilterSectionHeader(text: String, icon: ImageVector) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = FilterMint, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(text, color = FilterText, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+/** ড্যাশড বর্ডারের চিপ, বাঁয়ে চেক-সার্কেল (নির্বাচিত হলে সবুজ) */
+@Composable
+private fun FilterChip(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    center: Boolean = false,
+    onClick: () -> Unit
+) {
+    val density = LocalDensity.current.density
+    Row(
+        modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) FilterChipSel else FilterChipBg)
+            .drawBehind {
+                drawRoundRect(
+                    color = if (selected) FilterBorderSel else FilterBorder,
+                    cornerRadius = CornerRadius(12f * density),
+                    style = Stroke(width = 1f * density, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f * density, 6f * density)))
+                )
+            }
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = if (center) Arrangement.Center else Arrangement.Start,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Filled.CheckCircle, null, tint = if (selected) FilterMint else FilterMuted, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(label, color = FilterText, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** "Filters" সেকশনের সক্রিয় ফিল্টার, X দিয়ে সরানো যায় */
+@Composable
+private fun ActiveFilterChip(label: String, onRemove: () -> Unit) {
+    val density = LocalDensity.current.density
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(FilterChipSel)
+            .drawBehind {
+                drawRoundRect(
+                    color = FilterBorderSel,
+                    cornerRadius = CornerRadius(12f * density),
+                    style = Stroke(width = 1f * density, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f * density, 6f * density)))
+                )
+            }
+            .clickable { onRemove() }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, color = FilterText, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.width(8.dp))
+        Icon(Icons.Filled.Close, null, tint = FilterText, modifier = Modifier.size(16.dp))
     }
 }
 

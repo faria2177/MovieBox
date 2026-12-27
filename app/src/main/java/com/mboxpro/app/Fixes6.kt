@@ -124,6 +124,7 @@ internal fun AppLockHost() {
 internal object WhatsNew {
     private const val KEY = "last_seen_version"
     private val notes = mapOf(
+        "4.27.0" to "• Filter sheet redesigned: section headers, dashed check chips, 4-column year grid, RESET and red FILTER buttons",
         "4.26.0" to "• Movies and TV Shows: TMDB posters (when a TMDB key is set)\n• Genre filter in the filter sheet",
         "4.25.0" to "• Home hero (phone): TMDB rating stars and short story, when a TMDB key is set in Settings",
         "4.24.1" to "• Bottom bar: active tab is white (inactive grey), like the reference style",

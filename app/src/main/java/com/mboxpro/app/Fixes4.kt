@@ -218,35 +218,33 @@ internal fun java.net.URLConnection.lengthCompat(): Long =
 /** Netflix-style wordmark: tall condensed heavy capitals, letters grow toward both ends (bow curve), soft shadow. */
 @androidx.compose.runtime.Composable
 internal fun BrandWordmark(height: androidx.compose.ui.unit.Dp, color: androidx.compose.ui.graphics.Color = TvAccent, text: String = "MBoxPro") {
-    val chars = text.toList()
-    val mid = (chars.size - 1) / 2f
+    // নতুন ডিজাইন: "MBox" সাদা, "Pro" অ্যাকসেন্ট রঙে, ভারী ফন্ট, হালকা অক্ষর-ফাঁক
+    val accentFrom = text.indexOf("Pro").let { if (it < 0) text.length else it }
+    val size = with(androidx.compose.ui.platform.LocalDensity.current) { (height * 0.9f).toSp() }
+    val shadow = androidx.compose.ui.text.TextStyle(
+        shadow = androidx.compose.ui.graphics.Shadow(
+            androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f),
+            androidx.compose.ui.geometry.Offset(0f, 3f), 6f
+        )
+    )
     androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-        chars.forEachIndexed { i, ch ->
-            if (ch == ' ') {
-                androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.width(height * 0.12f))
-                return@forEachIndexed
-            }
-            val d = if (mid == 0f) 0f else (i - mid) / mid          // -1 … 1
-            val bow = 1f + 0.16f * d * d                          // edges taller
-            androidx.compose.material3.Text(
-                ch.toString(),
-                color = color,
-                fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { (height * 0.9f).toSp() },
-                fontWeight = androidx.compose.ui.text.font.FontWeight.Black,
-                fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif,
-                style = androidx.compose.ui.text.TextStyle(
-                    shadow = androidx.compose.ui.graphics.Shadow(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f), androidx.compose.ui.geometry.Offset(0f, 3f), 6f),
-                    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
-                ),
-                modifier = androidx.compose.ui.Modifier
-                    .padding(horizontal = 0.dp)
-                    .graphicsLayer { scaleX = 0.74f; scaleY = bow * 1.18f }
-                    .layout { m, c ->
-                        val p = m.measure(c)
-                        val w = (p.width * 0.74f).toInt()                // condensed width in layout too
-                        layout(w, p.height) { p.place((w - p.width) / 2, 0) }
-                    }
-            )
-        }
+        if (accentFrom > 0) androidx.compose.material3.Text(
+            text.substring(0, accentFrom),
+            color = androidx.compose.ui.graphics.Color.White,
+            fontSize = size,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Black,
+            fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif,
+            letterSpacing = (-0.5).sp,
+            style = shadow
+        )
+        if (accentFrom < text.length) androidx.compose.material3.Text(
+            text.substring(accentFrom),
+            color = color,
+            fontSize = size,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Black,
+            fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif,
+            letterSpacing = (-0.5).sp,
+            style = shadow
+        )
     }
 }
